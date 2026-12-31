@@ -46,6 +46,10 @@ namespace GravityDebt.World
             Color colour = ColourOf(theme, surface);
             var material = new Material(FindShader()) { name = theme.Name + " " + surface, hideFlags = HideFlags.DontSave };
             Set(material, "_Color", colour);
+            Vector3 detail = DetailOf(theme, surface);
+            Set(material, "_Pattern", detail.x);
+            Set(material, "_Scale", detail.y);
+            Set(material, "_Strength", detail.z);
             Set(material, "_BaseColor", colour);
             if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", TintStrip());
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", TintStrip());
@@ -84,6 +88,24 @@ namespace GravityDebt.World
         }
 
         public static int CachedCount => Cache.Count;
+
+        /// <summary>Pattern number, size in metres and strength for the Facet shader.</summary>
+        static Vector3 DetailOf(Theme t, Surface surface)
+        {
+            switch (surface)
+            {
+                case Surface.Ground:
+                    Color.RGBToHSV(t.Ground, out float hue, out float colourful, out float bright);
+                    if (hue > 0.17f && hue < 0.45f && colourful > 0.2f) return new Vector3(4f, 1.6f, 1f);           // grass
+                    if (bright > 0.8f && colourful < 0.2f || hue < 0.17f && colourful > 0.28f) return new Vector3(5f, 1.4f, 1f);
+                    return new Vector3(3f, 0.62f, 0.85f);                                                           // cobbles
+                case Surface.Edge: return new Vector3(1f, 0.45f, 1f);
+                case Surface.Ramp: return new Vector3(2f, 0.42f, 0.9f);
+                case Surface.Masonry: return new Vector3(1f, 0.6f, 1f);
+                case Surface.Timber: return new Vector3(2f, 0.3f, 1f);
+                default: return Vector3.zero;
+            }
+        }
 
         public static Color ColourOf(Theme t, Surface surface)
         {
@@ -125,7 +147,7 @@ namespace GravityDebt.World
 
         static Shader FindShader()
         {
-            const string builtIn = "Standard", universal = "Universal Render Pipeline/Lit";
+            const string builtIn = "Standard", universal = "Gravity Debt/Facet";
             // Standard can be found in a URP project too, but would draw pink there.
             bool pipeline = GraphicsSettings.currentRenderPipeline != null;
             var shader = Shader.Find(pipeline ? universal : builtIn);

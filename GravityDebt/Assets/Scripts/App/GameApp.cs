@@ -40,6 +40,7 @@ namespace GravityDebt.App
             chase = ChaseCamera.Create(Rider);
             lens = chase.GetComponent<Camera>();
             hazards = HazardDirector.Create();
+            CameraLook.Attach(lens);
             BuildDistrict(MenuSeed, 1, BoardTier.Skateboard);   // something to look at behind the menu
 
             ui = GameUi.Create(Director, Rider, Director.Shop);

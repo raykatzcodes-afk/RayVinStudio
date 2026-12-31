@@ -131,7 +131,7 @@ namespace GravityDebt.World
         /// <summary>Same choice as Palette, which keeps its own private.</summary>
         static Shader FindShader()
         {
-            const string builtIn = "Standard", universal = "Universal Render Pipeline/Lit";
+            const string builtIn = "Standard", universal = "Gravity Debt/Facet";
             bool pipeline = GraphicsSettings.currentRenderPipeline != null;
             var shader = Shader.Find(pipeline ? universal : builtIn);
             if (shader == null) shader = Shader.Find(pipeline ? builtIn : universal);

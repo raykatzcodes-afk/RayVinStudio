@@ -20,6 +20,8 @@ public static class ProjectSetup
         player.FindProperty("activeInputHandler").intValue = 1;   // the Input System package only
         player.ApplyModifiedPropertiesWithoutUndo();
 
+        LookSetup.Run();
+
         // Found by name at runtime, so a build would strip them.
         foreach (string name in new[] { "Standard", "Sprites/Default" }) AlwaysInclude(name);
 

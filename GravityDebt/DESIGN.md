@@ -50,3 +50,11 @@ Chunky, hand-made low-poly fantasy in our own designs, in the spirit of early-20
 - Deck shapes ride differently, with a strength and a cost: they are choices, not upgrades. Colours and patterns stay cosmetic.
 - The end screen lists the best line trick by trick.
 - Later: racing a ghost of your last run.
+
+## Graphics overhaul
+- **Renderer:** URP, set up by `Assets/Editor/LookSetup.cs`. Every lit surface uses `Assets/Look/Facet.shader`, which draws stone blocks, planks,
+  cobbles, grass, grain and shingles from world position (`_Pattern`, `_Scale`, `_Strength`). `CameraLook` holds lens and colour.
+- **Near, middle, far:** something worth looking at within 3 m of the rider at all times, a continuous wall of scenery 3 to 15 m from the
+  track, and a skyline behind it. Never more than a third of the screen as bare floor.
+- **Judged while riding:** screenshots from the chase camera in motion, across many biomes, not from the start.
+- **Original:** own skater, buildings, creatures, places and signs. Nothing recreated from another game or video.

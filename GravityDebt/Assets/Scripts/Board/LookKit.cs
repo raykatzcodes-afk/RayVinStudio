@@ -36,6 +36,7 @@ namespace GravityDebt.Board
 
         public Material Lit(Color color, Texture2D texture)
         {
+            if (lit == null) lit = Shader.Find("Gravity Debt/Facet");
             if (lit == null) lit = Shader.Find("Standard");
             if (lit == null) lit = Shader.Find("Universal Render Pipeline/Lit");
             if (lit == null) lit = Shader.Find("Sprites/Default");

@@ -106,7 +106,7 @@ namespace GravityDebt.Hazards
 
         static Material Lit(string name, Color tint)
         {
-            const string builtIn = "Standard", universal = "Universal Render Pipeline/Lit";
+            const string builtIn = "Standard", universal = "Gravity Debt/Facet";
             bool pipeline = GraphicsSettings.currentRenderPipeline != null;
             var shader = Shader.Find(pipeline ? universal : builtIn);
             if (shader == null) shader = Shader.Find(pipeline ? builtIn : universal);
