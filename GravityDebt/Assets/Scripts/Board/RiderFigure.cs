@@ -1,4 +1,5 @@
 using UnityEngine;
+using static GravityDebt.Board.BodyMesh;
 
 namespace GravityDebt.Board
 {
@@ -6,219 +7,554 @@ namespace GravityDebt.Board
     internal struct FigurePose
     {
         public float HipHeight, HipShift, HipBack;  // shift is along the board
+        public float HipTwist;                      // hips toward the nose, degrees
         public float Bend;                          // forward fold, degrees
         public float Twist;                         // chest toward the nose, degrees
-        public float Look;                          // head toward the way ahead, degrees
+        public float Look, Nod;                     // head toward the way ahead, and down, degrees
         public float Tilt;                          // shoulders dropping toward the nose, degrees
+        public float Splay;                         // knees apart, 0..1
         public Vector3 FootFront, FootRear, HandFront, HandRear;
-        public Quaternion FootTurn;
-        public float Wind;                          // how hard cloth streams backwards, -1..1
-        public float Lift;                          // cloth rising in a fall, -1..1
+        public Quaternion TurnFront, TurnRear;      // boots; toes point along +x at rest
+        public bool Loose;                          // falling: feet need not reach their places
     }
 
     /// <summary>
-    /// The gravity debtor, our own character: a patched long coat, a scarf, big boots, goggles pushed up into wild hair,
-    /// and the brass weight they still owe hanging from the belt. All facets, with real knees and elbows.
+    /// The gravity debtor, our own character: a patched long coat with a shoulder cape, a saffron scarf, big boots, a
+    /// windblown chestnut mop with one pale lock, goggles with a lens lost to the bailiffs, and the brass weight they still
+    /// owe swinging from the belt. One skinned mesh.
     /// </summary>
     internal sealed class RiderFigure
     {
-        const float Thigh = 0.36f, Shin = 0.36f, UpperArm = 0.27f, Forearm = 0.27f;
+        const float Thigh = 0.34f, Shin = 0.34f, UpperArm = 0.27f, Forearm = 0.25f, Palm = 0.09f;
+        const float LegReach = (Thigh + Shin) * 0.992f;
+        const float CoatTop = 0.05f, CoatHem = -0.5f, CoatOpening = 24f;
+        const int CoatStrands = 7, ScarfLinks = 5, StubLinks = 3;
 
-        readonly LookKit kit;
-        readonly Transform hips, chest, head, weight;
-        readonly Transform[] thighs = new Transform[2], shins = new Transform[2], boots = new Transform[2];
-        readonly Transform[] uppers = new Transform[2], fores = new Transform[2], hands = new Transform[2];
-        readonly Transform[] coat = new Transform[4];
-        readonly Transform[] scarf = new Transform[3];
-        float clothBack, clothLift, flutter;
+        static readonly Vector3 Ankle = new Vector3(-0.045f, 0.15f, 0f);        // from the middle of the sole
+
+        // Palette rows.
+        const int Coat = 0, CoatLight = 1, CoatDeep = 2, Lining = 3, Cream = 4, CreamDeep = 5, Boot = 6, BootDeep = 7, Sole = 8,
+            Skin = 9, Blush = 10, Hair = 11, HairLight = 12, Wool = 13, Stripe = 14, Brass = 15, White = 16, Dark = 17, Lens = 18,
+            Glove = 19, PatchA = 20, PatchB = 21, Shirt = 22, Blond = 23, Mitt = 24;
+
+        static Color Hex(int rgb) => new Color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
+
+        static readonly Color[] Palette =
+        {
+            Hex(0x1FA79B), Hex(0x33C4B0), Hex(0x15807F), Hex(0xD9573F), Hex(0xF0DDAE), Hex(0xD9BD86), Hex(0x8C4427), Hex(0x64301F), Hex(0xF3E6C4),
+            Hex(0xF0AE7C), Hex(0xE58C62), Hex(0xA4583C), Hex(0xC8743F), Hex(0xFFB62E), Hex(0x7A3E78), Hex(0xF2B63A), Hex(0xFFFAEE), Hex(0x2B1D27), Hex(0x6FF0F5),
+            Hex(0xA85E2C), Hex(0xF2C14A), Hex(0xE07A5A), Hex(0xFBF0D6), Hex(0xE8A95C), Hex(0x74458C)
+        };
+
+        readonly Transform[] bones;
+        readonly int hips, belly, chest, neck, head, mop, chain, debt;
+        readonly int[] thigh = new int[2], knee = new int[2], shin = new int[2], boot = new int[2];
+        readonly int[] upper = new int[2], elbow = new int[2], fore = new int[2], hand = new int[2];
+        readonly int[,] coat = new int[CoatStrands, 2];
+        readonly int[] scarf = new int[ScarfLinks], stub = new int[StubLinks];
+
+        readonly ClothStrand[] strands = new ClothStrand[CoatStrands + 3];
+        readonly Vector3[] anchors = new Vector3[CoatStrands + 3];      // from the rider, turned to the world
+        readonly Vector3[] radials = new Vector3[CoatStrands];
+        readonly Vector3[,] coatRest = new Vector3[CoatStrands, 3];     // from each strand's top
+        readonly float neighbour;
+        readonly Vector3[] legFrom = new Vector3[4], legTo = new Vector3[4];
+        ClothStrand Scarf => strands[CoatStrands];
+        ClothStrand Stub => strands[CoatStrands + 1];
+        ClothStrand Debt => strands[CoatStrands + 2];
+        Vector3 lastRoot;
+        Vector2 hairLean, hairSpeed;
+        float hairHeight;
+        bool settled;
 
         public Transform Root { get; }
+        public int Triangles { get; }
 
         public RiderFigure(LookKit kit, Transform parent)
         {
-            this.kit = kit;
             Root = kit.Empty("Rider", parent);
-            Material coatCloth = kit.Faceted(new Color(0.31f, 0.42f, 0.4f)), lining = kit.Faceted(new Color(0.55f, 0.3f, 0.25f));
-            Material patchA = kit.Faceted(new Color(0.78f, 0.6f, 0.3f)), patchB = kit.Faceted(new Color(0.5f, 0.36f, 0.5f));
-            Material trousers = kit.Faceted(new Color(0.36f, 0.3f, 0.29f)), leather = kit.Faceted(new Color(0.42f, 0.26f, 0.16f));
-            Material skin = kit.Faceted(new Color(0.76f, 0.54f, 0.4f)), hair = kit.Faceted(new Color(0.27f, 0.17f, 0.16f));
-            Material wool = kit.Faceted(new Color(0.88f, 0.4f, 0.22f)), brass = kit.Faceted(new Color(0.86f, 0.66f, 0.28f));
-            Material lens = kit.Glowing(new Color(0.45f, 0.85f, 0.9f), 0.5f), ink = kit.Faceted(new Color(0.12f, 0.1f, 0.14f));
+            var m = new BodyMesh(Palette);
 
-            hips = kit.Empty("Hips", Root);
-            Add("Seat", hips, new FacetMesh(1).Loft(7, 10f, new Ring(-0.1f, 0.13f, 0.17f), new Ring(0.02f, 0.17f, 0.2f), new Ring(0.12f, 0.15f, 0.18f)), coatCloth);
-            Add("Belt", hips, new FacetMesh(2).Loft(7, 10f, new Ring(0.07f, 0.172f, 0.2f), new Ring(0.125f, 0.165f, 0.195f)), leather);
-            Add("Buckle", hips, new FacetMesh(3).Block(Vector3.zero, new Vector3(0.03f, 0.07f, 0.08f)), brass, new Vector3(0.17f, 0.097f, 0f));
+            hips = m.Bone();
+            belly = m.Bone(new Vector3(0f, 0.08f, 0f));
+            chest = m.Bone(new Vector3(0f, 0.16f, 0f));
+            neck = m.Bone(new Vector3(0f, 0.46f, 0f));
+            head = m.Bone();
+            mop = m.Bone(new Vector3(-0.03f, 0.22f, 0f));
+            Torso(m);
+            Head(m);
+            for (int i = 0; i < 2; i++) { Leg(m, i); Arm(m, i); }
+            Skirt(m);
+            ScarfTails(m);
+            chain = m.Bone();
+            debt = m.Bone();
+            DebtWeight(m);
 
-            // Four hinged coat panels, so knees push through and wind lifts them.
-            for (int i = 0; i < 4; i++)
-            {
-                bool frontHalf = i < 2;
-                float side = i % 2 == 0 ? 1f : -1f;
-                coat[i] = kit.Empty("Coat Tail", hips, new Vector3(frontHalf ? 0.1f : -0.12f, 0.06f, side * 0.1f));
-                float drop = frontHalf ? 0.4f : 0.5f;
-                Add("Panel", coat[i], new FacetMesh(40 + i).Block(new Vector3(0f, -drop * 0.5f, side * 0.02f),
-                    new Vector3(0.035f, drop, 0.27f), 0.9f, 0.72f), coatCloth);
-                Add("Hem", coat[i], new FacetMesh(44 + i).Block(new Vector3(0f, -drop, side * 0.02f), new Vector3(0.042f, 0.045f, 0.28f)), lining);
-                if (i == 1 || i == 2)
-                    Add("Patch", coat[i], new FacetMesh(50 + i).Block(new Vector3(0f, -drop * 0.6f, side * 0.03f), new Vector3(0.05f, 0.11f, 0.1f)),
-                        i == 1 ? patchA : patchB).localRotation = Quaternion.Euler(9f, 0f, 0f);
-            }
+            bones = new Transform[m.BoneCount];
+            for (int i = 0; i < bones.Length; i++) bones[i] = kit.Empty("Bone " + i, Root);
+            Material cloth = kit.Lit(Color.white, kit.Own(m.Swatches())), glass = kit.Lit(Color.white, (Texture2D)cloth.mainTexture);
+            cloth.SetColor("_EmissionColor", new Color(0.035f, 0.03f, 0.028f));    // never a black silhouette against the sun
+            glass.EnableKeyword("_EMISSION");
+            glass.SetColor("_EmissionColor", Hex(0x2FB9C9) * 0.7f);
+            var skin = Root.gameObject.AddComponent<SkinnedMeshRenderer>();
+            skin.sharedMesh = kit.Own(m.Build("Gravity Debtor"));
+            skin.sharedMaterials = new[] { cloth, glass };
+            skin.bones = bones;
+            skin.rootBone = Root;
+            skin.quality = SkinQuality.Bone4;
+            skin.updateWhenOffscreen = true;        // one figure, always close to the camera: never show an old pose
+            Triangles = m.TriangleCount;
 
-            weight = kit.Empty("Debt", hips, new Vector3(0.05f, 0.05f, -0.21f));
-            Add("Chain", weight, new FacetMesh(4).Block(new Vector3(0f, -0.06f, 0f), new Vector3(0.018f, 0.12f, 0.018f)), brass);
-            Add("Weight", weight, new FacetMesh(6).Loft(6, 0f, new Ring(-0.22f, 0.055f, 0.055f), new Ring(-0.14f, 0.04f, 0.04f), new Ring(-0.115f, 0.018f, 0.018f)), brass);
+            for (int i = 0; i < CoatStrands; i++) strands[i] = new ClothStrand(2, 0.27f, 1.1f, 9f, 0.22f, i * 1.7f);
+            strands[CoatStrands] = new ClothStrand(ScarfLinks, 0.13f, 2.4f, 6f, 0.5f, 0.4f);
+            strands[CoatStrands + 1] = new ClothStrand(StubLinks, 0.11f, 2f, 7f, 0.55f, 2.9f);
+            strands[CoatStrands + 2] = new ClothStrand(2, 0.12f, 0.35f, 4f, 0f, 0f);
+            neighbour = Mathf.Abs(CoatAngle(1f) - CoatAngle(0f)) * Mathf.Deg2Rad * 0.27f;
+        }
 
-            chest = kit.Empty("Chest", Root);
-            Add("Coat", chest, new FacetMesh(8).Loft(7, 10f, new Ring(0f, 0.15f, 0.18f), new Ring(0.16f, 0.165f, 0.21f),
-                new Ring(0.33f, 0.16f, 0.25f), new Ring(0.42f, 0.09f, 0.12f)), coatCloth);
-            Add("Lapel", chest, new FacetMesh(10).Block(new Vector3(0.155f, 0.2f, 0f), new Vector3(0.03f, 0.3f, 0.09f), 1f, 1.7f), lining);
-            Add("Patch", chest, new FacetMesh(52).Block(Vector3.zero, new Vector3(0.03f, 0.1f, 0.12f)), patchA, new Vector3(-0.158f, 0.2f, 0.06f))
-                .localRotation = Quaternion.Euler(-12f, 0f, 0f);
-            for (int i = 0; i < 2; i++)
-                Add("Button", chest, new FacetMesh(53).Block(Vector3.zero, Vector3.one * 0.03f), brass, new Vector3(0.175f, 0.12f + 0.1f * i, 0.05f));
-            Add("Scarf", chest, new FacetMesh(16).Loft(6, 15f, new Ring(0.37f, 0.12f, 0.13f), new Ring(0.42f, 0.155f, 0.165f),
-                new Ring(0.49f, 0.12f, 0.13f)), wool);
-            Transform link = chest;
+        // ---- Shape ---------------------------------------------------------------------------------------------------
+
+        void Torso(BodyMesh m)
+        {
+            BoneWeight h = On(hips), b = On(belly), c = On(chest);
+            m.Ink(CreamDeep).Tube(8, 22.5f, At(-0.13f, 0.12f, 0.15f, h), At(-0.05f, 0.155f, 0.195f, h), At(0.03f, 0.15f, 0.185f, h));
+            m.Ink(Coat).Tube(8, 22.5f, At(0.02f, 0.158f, 0.195f, h), At(0.09f, 0.15f, 0.182f, Mix(hips, belly, 0.6f)), At(0.17f, 0.168f, 0.215f, Mix(belly, chest, 0.6f)),
+                At(0.29f, 0.185f, 0.255f, c), At(0.4f, 0.16f, 0.25f, c), At(0.47f, 0.085f, 0.12f, c));
+            m.Ink(BootDeep).Tube(8, 22.5f, At(0.03f, 0.176f, 0.214f, h), At(0.095f, 0.172f, 0.206f, Mix(hips, belly, 0.5f)));
+            m.Ink(Brass).Block(hips, new Vector3(0.172f, 0.062f, 0f), new Vector3(0.035f, 0.085f, 0.1f));
+            m.Ink(BootDeep).Block(hips, new Vector3(0.186f, 0.062f, 0f), new Vector3(0.02f, 0.04f, 0.05f));
+            // Pouch on the front hip.
+            m.Ink(Glove).Block(hips, new Vector3(0.09f, 0.02f, 0.2f), new Vector3(0.13f, 0.12f, 0.07f), new Vector3(0f, -25f, 0f), 0.9f, 0.9f);
+            m.Ink(Boot).Block(hips, new Vector3(0.095f, 0.06f, 0.21f), new Vector3(0.14f, 0.05f, 0.075f), new Vector3(0f, -25f, 0f));
+
+            // Open collar over a pale shirt.
+            m.Ink(Shirt).Block(chest, new Vector3(0.158f, 0.27f, 0f), new Vector3(0.05f, 0.28f, 0.13f), new Vector3(0f, 0f, 3f), 1f, 1.25f);
+            for (int s = -1; s <= 1; s += 2)
+                m.Ink(Lining).Block(chest, new Vector3(0.18f, 0.28f, s * 0.085f), new Vector3(0.03f, 0.3f, 0.07f), new Vector3(s * -11f, 0f, 5f), 1f, 1.5f);
+            m.Ink(Brass);
+            for (int i = 0; i < 2; i++) m.Block(chest, new Vector3(0.188f, 0.19f + 0.1f * i, 0f), new Vector3(0.018f, 0.03f, 0.03f), new Vector3(45f, 0f, 0f));
+
+            // The cape makes the shoulders broad from every side.
+            m.Ink(CoatDeep).Tube(8, 22.5f, At(0.275f, 0.215f, 0.315f, c, -0.012f), At(0.32f, 0.21f, 0.312f, c, -0.01f));
+            m.Ink(CoatLight).Tube(8, 22.5f, At(0.315f, 0.212f, 0.314f, c, -0.01f), At(0.415f, 0.18f, 0.265f, c, -0.005f), At(0.485f, 0.095f, 0.12f, c));
+            m.Ink(PatchA).Block(chest, new Vector3(-0.185f, 0.37f, 0.1f), new Vector3(0.03f, 0.1f, 0.12f), new Vector3(10f, 0f, -20f));
+            m.Ink(PatchB).Block(chest, new Vector3(-0.172f, 0.2f, -0.07f), new Vector3(0.03f, 0.13f, 0.11f), new Vector3(-8f, 0f, 4f));
+            m.Ink(Cream);
             for (int i = 0; i < 3; i++)
             {
-                scarf[i] = kit.Empty("Scarf Tail", link, i == 0 ? new Vector3(-0.1f, 0.43f, -0.08f) : new Vector3(-0.19f, 0f, 0f));
-                Add("Wool", scarf[i], new FacetMesh(60 + i).Block(new Vector3(-0.1f, 0f, 0f), new Vector3(0.21f, 0.035f, 0.12f - 0.015f * i)), i == 1 ? patchA : wool);
-                link = scarf[i];
+                m.Block(chest, new Vector3(-0.19f, 0.155f + 0.045f * i, -0.007f - 0.006f * i), new Vector3(0.018f, 0.012f, 0.035f), new Vector3(-8f, 0f, 0f));
+                m.Block(chest, new Vector3(-0.2f, 0.335f + 0.03f * i, 0.158f), new Vector3(0.018f, 0.012f, 0.035f), new Vector3(10f, 0f, 0f));
             }
 
-            head = kit.Empty("Head", chest, new Vector3(0.015f, 0.46f, 0f));
-            Add("Face", head, new FacetMesh(19).Loft(7, 0f, new Ring(0f, 0.09f, 0.085f, 0.01f), new Ring(0.07f, 0.15f, 0.135f, 0.01f),
-                new Ring(0.2f, 0.165f, 0.155f), new Ring(0.3f, 0.12f, 0.12f)), skin);
-            Add("Nose", head, new FacetMesh(20).Spike(new Vector3(0.14f, 0.13f, 0f), new Vector3(0.22f, 0.105f, 0f), 0.038f), skin);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Add("Eye", head, new FacetMesh(27).Block(Vector3.zero, new Vector3(0.02f, 0.045f, 0.03f)), ink, new Vector3(0.156f, 0.16f, side * 0.055f));
-                Add("Brow", head, new FacetMesh(28).Block(Vector3.zero, new Vector3(0.03f, 0.02f, 0.07f)), hair, new Vector3(0.158f, 0.198f, side * 0.06f))
-                    .localRotation = Quaternion.Euler(side * -10f, 0f, 0f);
-                Transform goggle = kit.Empty("Goggle", head, new Vector3(0.13f, 0.265f, side * 0.068f));
-                goggle.localRotation = Quaternion.Euler(0f, 0f, -62f);
-                Add("Rim", goggle, new FacetMesh(29).Loft(6, 0f, new Ring(-0.03f, 0.058f, 0.058f), new Ring(0.045f, 0.064f, 0.064f)), brass);
-                Add("Lens", goggle, new FacetMesh(30).Loft(6, 0f, new Ring(0.03f, 0.048f, 0.048f), new Ring(0.056f, 0.04f, 0.04f)), lens);
-            }
-            Add("Strap", head, new FacetMesh(32).Loft(7, 0f, new Ring(0.225f, 0.174f, 0.165f), new Ring(0.265f, 0.162f, 0.155f)), leather);
-            var mop = new FacetMesh(33);
-            mop.Loft(6, 20f, new Ring(0.17f, 0.12f, 0.165f, -0.06f), new Ring(0.3f, 0.12f, 0.15f, -0.04f), new Ring(0.37f, 0.06f, 0.07f, -0.02f));
-            mop.Spike(new Vector3(-0.02f, 0.32f, 0.05f), new Vector3(-0.12f, 0.48f, 0.1f), 0.07f);
-            mop.Spike(new Vector3(0f, 0.33f, -0.05f), new Vector3(-0.07f, 0.5f, -0.07f), 0.07f);
-            mop.Spike(new Vector3(-0.1f, 0.27f, 0f), new Vector3(-0.28f, 0.38f, 0.02f), 0.08f);
-            mop.Spike(new Vector3(-0.1f, 0.19f, 0.08f), new Vector3(-0.25f, 0.18f, 0.15f), 0.06f);
-            mop.Spike(new Vector3(-0.1f, 0.19f, -0.08f), new Vector3(-0.26f, 0.2f, -0.14f), 0.06f);
-            Add("Hair", head, mop, hair);
-
-            for (int i = 0; i < 2; i++)
-            {
-                thighs[i] = Add("Thigh", Root, Limb(70 + i, 0.105f, 0.085f, 0.075f), trousers);
-                shins[i] = Add("Shin", Root, Limb(72 + i, 0.08f, 0.085f, 0.06f), trousers);
-                uppers[i] = Add("Upper Arm", Root, Limb(74 + i, 0.085f, 0.08f, 0.07f), coatCloth);
-                fores[i] = Add("Forearm", Root, Limb(76 + i, 0.068f, 0.075f, 0.09f), coatCloth);
-
-                boots[i] = kit.Empty("Boot", Root);
-                Add("Sole", boots[i], new FacetMesh(80).Block(new Vector3(0.045f, 0.02f, 0f), new Vector3(0.34f, 0.04f, 0.17f)), ink);
-                Add("Toe", boots[i], new FacetMesh(81).Block(new Vector3(0.11f, 0.085f, 0f), new Vector3(0.2f, 0.1f, 0.165f), 0.6f, 0.75f), leather);
-                Add("Ankle", boots[i], new FacetMesh(82).Loft(6, 0f, new Ring(0.03f, 0.105f, 0.085f, -0.03f), new Ring(0.15f, 0.085f, 0.08f, -0.03f),
-                    new Ring(0.25f, 0.1f, 0.095f, -0.035f)), leather);
-                Add("Cuff", boots[i], new FacetMesh(83).Loft(6, 0f, new Ring(0.215f, 0.115f, 0.11f, -0.035f), new Ring(0.265f, 0.11f, 0.105f, -0.035f)), i == 0 ? patchA : lining);
-
-                hands[i] = kit.Empty("Hand", Root);
-                Add("Glove", hands[i], new FacetMesh(84).Block(new Vector3(0f, 0.085f, 0f), new Vector3(0.085f, 0.15f, 0.13f), 0.7f, 0.85f), leather);
-                Add("Thumb", hands[i], new FacetMesh(85).Block(new Vector3(0.05f, 0.06f, 0f), new Vector3(0.05f, 0.085f, 0.045f), 0.7f, 0.7f), leather);
-                Add("Glove Cuff", hands[i], new FacetMesh(86).Loft(6, 0f, new Ring(-0.03f, 0.082f, 0.088f), new Ring(0.025f, 0.066f, 0.07f)), lining);
-            }
+            // Scarf wound twice round the neck.
+            m.Ink(Wool).Tube(7, 10f, At(0.4f, 0.14f, 0.155f, On(neck), 0.02f), At(0.445f, 0.185f, 0.19f, On(neck), 0.015f), At(0.5f, 0.15f, 0.155f, On(neck), 0.01f));
+            m.Ink(Wool).Tube(7, 35f, At(0.475f, 0.135f, 0.14f, On(neck), 0.01f), At(0.51f, 0.165f, 0.165f, On(neck), 0.005f), At(0.555f, 0.12f, 0.12f, On(neck)));
+            m.Ink(Wool).Block(neck, new Vector3(-0.15f, 0.47f, -0.07f), new Vector3(0.09f, 0.1f, 0.1f), new Vector3(0f, 20f, 15f), 0.8f, 0.8f);
         }
 
-        Transform Add(string name, Transform parent, FacetMesh shape, Material material, Vector3 at = default)
-            => kit.Part(name, parent, shape, material, at);
-
-        /// <summary>One metre long, from the origin up, with six sides.</summary>
-        static FacetMesh Limb(int seed, float start, float middle, float end)
-            => new FacetMesh(seed).Loft(6, 0f, new Ring(-0.04f, start * 0.8f, start * 0.8f), new Ring(0.08f, start, start),
-                new Ring(0.55f, middle, middle), new Ring(1.02f, end, end));
-
-        public void Apply(in FigurePose p, bool mirrored, float dt)
+        void Head(BodyMesh m)
         {
-            Root.localScale = new Vector3(mirrored ? -1f : 1f, 1f, 1f);
-            var hip = new Vector3(p.HipBack, p.HipHeight, p.HipShift);
-            // The chest folds toward +x, turns toward the nose and tilts with the slope of the shoulders.
+            BoneWeight h = On(head);
+            m.Ink(Skin).Tube(8, 22.5f, At(-0.06f, 0.075f, 0.075f, h), At(0.02f, 0.085f, 0.085f, h, 0.015f), At(0.05f, 0.125f, 0.11f, h, 0.025f), At(0.13f, 0.158f, 0.15f, h, 0.005f),
+                At(0.24f, 0.155f, 0.152f, h), At(0.32f, 0.11f, 0.11f, h, -0.01f));
+            // Chin, nose, ears and cheeks.
+            m.Block(head, new Vector3(0.115f, 0.045f, 0f), new Vector3(0.09f, 0.07f, 0.11f), new Vector3(0f, 0f, 10f), 1f, 1.25f);
+            m.Ink(Blush).Tuft(head, new Vector3(0.12f, 0.15f, 0f), new Vector3(0.185f, 0.13f, 0f), new Vector3(0.225f, 0.118f, 0f), 0.045f, 4);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                m.Ink(Skin).Block(head, new Vector3(-0.015f, 0.145f, s * 0.158f), new Vector3(0.06f, 0.09f, 0.045f), new Vector3(0f, s * 25f, -8f), 1.1f, 0.8f);
+                m.Ink(Blush).Block(head, new Vector3(0.127f, 0.1f, s * 0.088f), new Vector3(0.045f, 0.03f, 0.05f), new Vector3(0f, s * -28f, 0f));
+                m.Ink(White).Block(head, new Vector3(0.142f, 0.168f, s * 0.064f), new Vector3(0.03f, 0.056f, 0.066f), new Vector3(0f, s * -18f, 0f), 1f, 0.85f);
+                m.Ink(Dark).Block(head, new Vector3(0.155f, 0.165f, s * 0.058f), new Vector3(0.018f, 0.042f, 0.028f), new Vector3(0f, s * -18f, 0f));
+                m.Ink(Hair).Block(head, new Vector3(0.156f, 0.209f, s * 0.066f), new Vector3(0.04f, 0.028f, 0.092f), new Vector3(s * 4f, s * -18f, 0f), 1f, 0.85f);
+            }
+            m.Ink(Dark).Block(head, new Vector3(0.152f, 0.074f, 0.008f), new Vector3(0.02f, 0.02f, 0.085f), new Vector3(9f, 0f, 0f));
+            m.Ink(White).Block(head, new Vector3(0.156f, 0.078f, 0.022f), new Vector3(0.018f, 0.014f, 0.04f), new Vector3(9f, 0f, 0f));
+
+            // Goggles pushed up on the forehead.
+            m.Ink(BootDeep).Tube(8, 22.5f, At(0.235f, 0.172f, 0.168f, h), At(0.28f, 0.162f, 0.158f, h, -0.003f));
+            for (int s = -1; s <= 1; s += 2)
+            {
+                m.Place = Matrix4x4.TRS(new Vector3(0.135f, 0.275f, s * 0.075f), Quaternion.Euler(0f, s * -16f, -68f), Vector3.one);
+                m.Ink(Brass).Tube(8, 22.5f, At(-0.03f, 0.07f, 0.07f, h), At(0.035f, 0.078f, 0.078f, h), At(0.05f, 0.066f, 0.066f, h));
+                if (s > 0) m.Ink(Lens, true).Tube(8, 22.5f, At(0.03f, 0.056f, 0.056f, h), At(0.062f, 0.044f, 0.044f, h));
+                else
+                {
+                    // The other lens was repossessed: a riveted shutter covers the hole.
+                    m.Ink(Boot).Tube(8, 22.5f, At(0.03f, 0.058f, 0.058f, h), At(0.058f, 0.05f, 0.05f, h));
+                    m.Ink(Brass).Block(head, new Vector3(0f, 0.062f, 0f), new Vector3(0.022f, 0.014f, 0.1f), new Vector3(0f, 35f, 0f));
+                }
+            }
+            m.Place = Matrix4x4.identity;
+            m.Ink(Brass).Block(head, new Vector3(0.165f, 0.285f, 0f), new Vector3(0.035f, 0.03f, 0.05f));
+
+            // A heavy mop of blunt clumps, all blown back and over to one side, with one pale lock in front.
+            BoneWeight w = On(mop);
+            m.Ink(Hair).Tube(8, 0f, At(0.03f, 0.085f, 0.12f, h, -0.095f), At(0.14f, 0.15f, 0.176f, h, -0.065f), At(0.28f, 0.18f, 0.186f, w, -0.035f), At(0.38f, 0.125f, 0.13f, w, -0.045f));
+            void Clump(int ink, float x, float y, float z, Vector3 to, float width, float end)
+            {
+                m.Place = Matrix4x4.TRS(new Vector3(x, y, z), Quaternion.FromToRotation(Vector3.up, to.normalized), Vector3.one);
+                float l = to.magnitude;
+                m.Ink(ink).Tube(6, 15f, At(-0.03f, width * 0.8f, width * 0.8f, w), At(l * 0.45f, width, width, w), At(l, width * end, width * end, w, width * 0.2f));
+                m.Place = Matrix4x4.identity;
+            }
+            Clump(HairLight, 0.01f, 0.35f, 0.03f, new Vector3(-0.06f, 0.1f, 0.05f), 0.115f, 0.5f);
+            Clump(Hair, -0.07f, 0.33f, -0.07f, new Vector3(-0.12f, 0.08f, 0.0f), 0.105f, 0.5f);
+            Clump(HairLight, -0.09f, 0.3f, 0.09f, new Vector3(-0.13f, 0.06f, 0.09f), 0.1f, 0.45f);
+            Clump(Hair, -0.12f, 0.22f, 0f, new Vector3(-0.16f, -0.01f, 0.05f), 0.11f, 0.5f);
+            Clump(HairLight, -0.11f, 0.13f, -0.08f, new Vector3(-0.12f, -0.07f, 0.0f), 0.09f, 0.4f);
+            Clump(Hair, -0.11f, 0.11f, 0.08f, new Vector3(-0.12f, -0.08f, 0.06f), 0.09f, 0.4f);
+            Clump(Hair, 0.0f, 0.27f, 0.15f, new Vector3(-0.05f, -0.05f, 0.08f), 0.075f, 0.5f);
+            Clump(Hair, -0.02f, 0.25f, -0.15f, new Vector3(-0.09f, -0.04f, -0.03f), 0.07f, 0.5f);
+            Clump(Blond, 0.06f, 0.37f, -0.04f, new Vector3(0.08f, 0.03f, 0.13f), 0.06f, 0.35f);
+            Clump(Blond, -0.03f, 0.4f, -0.03f, new Vector3(-0.09f, 0.06f, 0.07f), 0.06f, 0.4f);
+        }
+
+        void Leg(BodyMesh m, int i)
+        {
+            float s = i == 0 ? 1f : -1f;
+            int t = thigh[i] = m.Bone(), k = knee[i] = m.Bone(new Vector3(0f, -Thigh, 0f)), c = shin[i] = m.Bone(new Vector3(0f, -Thigh, 0f));
+            var sole = new Vector3(0f, -Thigh - Shin, 0f) - Ankle;
+            int b = boot[i] = m.Bone(sole);
+            m.Ink(Cream).Tube(7, 0f, At(-0.62f, 0.09f, 0.09f, On(c)), At(-0.5f, 0.112f, 0.112f, On(c), -0.012f), At(-0.4f, 0.108f, 0.108f, Mix(k, c, 0.7f)), At(-Thigh, 0.112f, 0.106f, On(k)),
+                At(-0.27f, 0.112f, 0.108f, Mix(k, t, 0.7f)), At(-0.12f, 0.125f, 0.118f, On(t)), At(0.05f, 0.1f, 0.1f, On(t)));
+            m.Ink(i == 0 ? PatchA : PatchB).Block(k, new Vector3(0.094f, -Thigh, 0f), new Vector3(0.036f, 0.12f, 0.105f), new Vector3(s * 6f, 0f, 0f), 1f, 0.9f);
+            m.Ink(CreamDeep).Block(t, new Vector3(-0.01f, -0.18f, s * 0.094f), new Vector3(0.09f, 0.1f, 0.03f));       // cargo pocket
+
+            // Boots a size too big: thick pale soles, round toecaps, turned-down cuffs.
+            m.Ink(Boot).Tube(7, 0f, At(-0.735f, 0.098f, 0.088f, On(b)), At(-0.66f, 0.1f, 0.095f, Mix(c, b, 0.5f)), At(-0.54f, 0.118f, 0.114f, On(c), -0.005f));
+            m.Ink(i == 0 ? Lining : Wool).Tube(7, 0f, At(-0.585f, 0.14f, 0.135f, On(c), -0.005f), At(-0.515f, 0.13f, 0.126f, On(c), -0.005f));
+            m.Place = Matrix4x4.Translate(sole);
+            m.Ink(Sole).Block(b, new Vector3(0.045f, 0.024f, 0f), new Vector3(0.38f, 0.048f, 0.185f), default, 0.97f, 0.97f);
+            m.Ink(BootDeep).Block(b, new Vector3(-0.11f, 0.075f, 0f), new Vector3(0.09f, 0.07f, 0.165f), default, 0.9f, 0.85f);
+            m.Ink(Boot).Block(b, new Vector3(0.03f, 0.1f, 0f), new Vector3(0.25f, 0.115f, 0.168f), default, 0.6f, 0.8f);
+            m.Ink(Glove).Block(b, new Vector3(0.155f, 0.077f, 0f), new Vector3(0.15f, 0.066f, 0.178f), default, 0.62f, 0.76f);
+            m.Ink(Cream);
+            for (int n = 0; n < 2; n++) m.Block(b, new Vector3(0.095f - 0.045f * n, 0.135f + 0.024f * n, 0f), new Vector3(0.024f, 0.022f, 0.105f), new Vector3(0f, 0f, -34f));
+            m.Place = Matrix4x4.identity;
+        }
+
+        void Arm(BodyMesh m, int i)
+        {
+            float s = i == 0 ? 1f : -1f;
+            int u = upper[i] = m.Bone(), e = elbow[i] = m.Bone(new Vector3(0f, -UpperArm, 0f)), f = fore[i] = m.Bone(new Vector3(0f, -UpperArm, 0f));
+            int w = hand[i] = m.Bone(new Vector3(0f, -UpperArm - Forearm, 0f));
+            m.Ink(Coat).Tube(7, 0f, At(-0.47f, 0.108f, 0.108f, On(f)), At(-0.36f, 0.096f, 0.096f, Mix(e, f, 0.8f)), At(-UpperArm, 0.094f, 0.092f, On(e)), At(-0.19f, 0.094f, 0.094f, Mix(e, u, 0.8f)),
+                At(-0.03f, 0.108f, 0.108f, On(u)), At(0.075f, 0.07f, 0.07f, On(u)));
+            m.Ink(i == 0 ? Lining : PatchA).Tube(7, 0f, At(-0.5f, 0.124f, 0.124f, On(f)), At(-0.42f, 0.118f, 0.118f, On(f)));
+            m.Ink(i == 0 ? PatchB : CoatDeep).Block(e, new Vector3(0.052f, -UpperArm, 0f), new Vector3(0.03f, 0.085f, 0.08f), default, 0.9f, 0.9f);
+            if (i == 1) m.Ink(PatchB).Block(u, new Vector3(0f, -0.13f, -0.098f), new Vector3(0.1f, 0.1f, 0.03f), new Vector3(0f, 0f, 14f));
+
+            // Fingerless gloves on big hands. Elbows point along +x, so palms and thumbs are on the -x side.
+            m.Place = Matrix4x4.Translate(new Vector3(0f, -UpperArm - Forearm, 0f));
+            m.Ink(Mitt).Block(w, new Vector3(0f, -0.045f, 0f), new Vector3(0.085f, 0.13f, 0.135f), new Vector3(180f, 0f, 0f), 0.92f, 1.05f);
+            m.Ink(Skin);
+            for (int n = -1; n <= 1; n++)
+            {
+                m.Block(w, new Vector3(-0.008f, -0.128f, n * 0.046f), new Vector3(0.056f, 0.056f, 0.041f), new Vector3(0f, 0f, -12f));
+                m.Block(w, new Vector3(-0.034f, -0.17f, n * 0.046f), new Vector3(0.05f, 0.056f, 0.039f), new Vector3(0f, 0f, -48f), 1f, 1f);
+            }
+            m.Block(w, new Vector3(-0.055f, -0.062f, s * 0.05f), new Vector3(0.05f, 0.095f, 0.048f), new Vector3(s * 14f, 0f, -34f), 0.9f, 0.9f);
+            m.Place = Matrix4x4.identity;
+        }
+
+        // The coat's skirt is one sheet round the hips, open in front. Around and down run 0..1.
+
+        static float CoatAngle(float strand) => Mathf.Lerp(CoatOpening, 360f - CoatOpening, strand / (CoatStrands - 1f));
+
+        static Vector3 CoatPoint(float around, float down, float outward)
+        {
+            float a = CoatAngle(around * (CoatStrands - 1)) * Mathf.Deg2Rad;
+            float x = Mathf.Lerp(0.17f, 0.27f, down) + outward, z = Mathf.Lerp(0.205f, 0.32f, down) + outward;
+            return new Vector3(Mathf.Cos(a) * x, Mathf.Lerp(CoatTop, CoatHem, down), Mathf.Sin(a) * z);
+        }
+
+        BoneWeight CoatWeight(float around, float down)
+        {
+            if (down <= 0f) return On(hips);
+            float at = Mathf.Clamp(around * (CoatStrands - 1), 0f, CoatStrands - 1f);
+            int first = Mathf.Min((int)at, CoatStrands - 2);
+            float next = at - first, low = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.7f, down));
+            return new BoneWeight
+            {
+                boneIndex0 = coat[first, 0], weight0 = (1f - next) * (1f - low), boneIndex1 = coat[first + 1, 0], weight1 = next * (1f - low),
+                boneIndex2 = coat[first, 1], weight2 = (1f - next) * low, boneIndex3 = coat[first + 1, 1], weight3 = next * low
+            };
+        }
+
+        void CoatPiece(BodyMesh m, float a0, float a1, float d0, float d1, float outward, bool facingIn)
+        {
+            Vector3 p = CoatPoint(a0, d0, outward), q = CoatPoint(a1, d0, outward), r = CoatPoint(a1, d1, outward), s = CoatPoint(a0, d1, outward);
+            Vector3 middle = (p + r) * 0.5f, core = new Vector3(0f, middle.y, 0f);
+            m.Panel(p, q, r, s, CoatWeight(a0, d0), CoatWeight(a1, d0), CoatWeight(a1, d1), CoatWeight(a0, d1), facingIn ? middle * 2f - core : core);
+        }
+
+        void Skirt(BodyMesh m)
+        {
+            for (int i = 0; i < CoatStrands; i++)
+            {
+                float around = i / (CoatStrands - 1f), a = CoatAngle(i) * Mathf.Deg2Rad;
+                Vector3 top = CoatPoint(around, 0f, 0f), along = (CoatPoint(around, 1f, 0f) - top).normalized;
+                radials[i] = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Quaternion rest = Aim(along, radials[i]);
+                for (int k = 1; k <= 2; k++) coatRest[i, k] = along * (0.27f * k);
+                coat[i, 0] = m.Bone(Matrix4x4.TRS(top, rest, Vector3.one));
+                coat[i, 1] = m.Bone(Matrix4x4.TRS(top + along * 0.27f, rest, Vector3.one));
+            }
+            const int columns = 12;
+            float[] rows = { 0f, 0.3f, 0.62f, 0.88f, 1f };
+            for (int c = 0; c < columns; c++)
+                for (int r = 1; r < rows.Length; r++)
+                {
+                    float a0 = c / (float)columns, a1 = (c + 1f) / columns;
+                    m.Ink(r == 4 ? Wool : r == 3 ? CoatDeep : Coat);
+                    CoatPiece(m, a0, a1, rows[r - 1], rows[r], 0.012f, false);
+                    m.Ink(Lining);
+                    CoatPiece(m, a0, a1, rows[r - 1], rows[r], -0.006f, true);
+                }
+            // Patches and their stitches lie on the cloth and bend with it.
+            void Patch(int ink, float a, float wide, float d, float tall)
+            {
+                m.Ink(ink);
+                CoatPiece(m, a, a + wide, d, d + tall, 0.024f, false);
+                m.Ink(Cream);
+                for (int k = 0; k < 3; k++)
+                    CoatPiece(m, a - 0.008f, a + 0.012f, d + tall * (0.15f + 0.3f * k), d + tall * (0.25f + 0.3f * k), 0.028f, false);
+            }
+            Patch(PatchB, 0.53f, 0.075f, 0.36f, 0.24f);
+            Patch(PatchA, 0.31f, 0.07f, 0.5f, 0.24f);
+            Patch(CoatLight, 0.8f, 0.065f, 0.3f, 0.22f);
+        }
+
+        void ScarfTails(BodyMesh m)
+        {
+            void Tail(int[] links, float length, float wide)
+            {
+                for (int i = 0; i < links.Length; i++) links[i] = m.Bone(new Vector3(0f, -length * i, 0f));
+                for (int i = 0; i < links.Length; i++)
+                {
+                    int next = Mathf.Min(i + 1, links.Length - 1);
+                    float y0 = -length * i, y1 = y0 - length, w0 = wide * (1f + 0.07f * i), w1 = wide * (1f + 0.07f * (i + 1));
+                    m.Ink(i == links.Length - 1 ? Stripe : Wool).Tube(4, 45f, At(y1, 0.026f, w1, Mix(links[i], links[next], 0.5f)),
+                        At(y0, 0.026f, w0, Mix(links[Mathf.Max(0, i - 1)], links[i], 0.5f)));
+                }
+                float end = -length * links.Length;
+                m.Ink(Cream);
+                for (int k = -1; k <= 1; k++) m.Block(links[links.Length - 1], new Vector3(0f, end - 0.025f, k * wide * 0.5f), new Vector3(0.022f, 0.06f, 0.028f));
+            }
+            Tail(scarf, 0.13f, 0.098f);
+            Tail(stub, 0.11f, 0.082f);
+        }
+
+        void DebtWeight(BodyMesh m)
+        {
+            m.Ink(Dark).Block(chain, new Vector3(0f, -0.04f, 0f), new Vector3(0.018f, 0.07f, 0.04f)).Block(chain, new Vector3(0f, -0.095f, 0f), new Vector3(0.04f, 0.07f, 0.018f));
+            BoneWeight w = On(debt);
+            m.Ink(Brass).Tube(6, 0f, At(-0.2f, 0.088f, 0.088f, w), At(-0.075f, 0.07f, 0.07f, w), At(-0.045f, 0.04f, 0.04f, w), At(0f, 0.032f, 0.032f, w));
+            m.Ink(Stripe).Tube(6, 0f, At(-0.165f, 0.088f, 0.088f, w), At(-0.13f, 0.083f, 0.083f, w));
+        }
+
+        // ---- Movement ------------------------------------------------------------------------------------------------
+
+        /// <summary>Turns a part whose length runs down its -y so that it lies along a direction, its +x toward the pole.</summary>
+        static Quaternion Aim(Vector3 along, Vector3 pole)
+        {
+            Vector3 forward = Vector3.Cross(pole, -along);
+            return forward.sqrMagnitude > 1e-8f ? Quaternion.LookRotation(forward, -along) : Quaternion.FromToRotation(Vector3.down, along);
+        }
+
+        /// <summary>The same pose for a goofy rider, who is this figure turned round: front and rear change places.</summary>
+        static FigurePose TurnedRound(in FigurePose p)
+        {
+            Vector3 V(Vector3 v) => new Vector3(v.x, v.y, -v.z);
+            Quaternion Q(Quaternion q) => new Quaternion(-q.x, -q.y, q.z, q.w);
+            FigurePose r = p;
+            r.HipShift = -p.HipShift; r.HipTwist = -p.HipTwist; r.Twist = -p.Twist; r.Look = -p.Look; r.Tilt = -p.Tilt;
+            r.FootFront = V(p.FootRear); r.FootRear = V(p.FootFront); r.HandFront = V(p.HandRear); r.HandRear = V(p.HandFront);
+            r.TurnFront = Q(p.TurnRear); r.TurnRear = Q(p.TurnFront);
+            return r;
+        }
+
+        void Put(int bone, Vector3 at, Quaternion turn) => bones[bone].SetLocalPositionAndRotation(at, turn);
+
+        /// <summary>Lean turns the whole rider about the board. A goofy rider is also turned to face the other way.</summary>
+        public void Apply(in FigurePose wanted, bool goofy, Vector3 at, Quaternion lean, float dt)
+        {
+            Root.SetLocalPositionAndRotation(at, goofy ? lean * Quaternion.Euler(0f, 180f, 0f) : lean);
+            FigurePose p = goofy ? TurnedRound(wanted) : wanted;
+
+            Quaternion hipTurn = Quaternion.Euler(p.Tilt * 0.35f, 0f, 0f) * Quaternion.Euler(0f, 0f, -p.Bend * 0.35f) * Quaternion.Euler(0f, -p.HipTwist, 0f);
             Quaternion spine = Quaternion.Euler(p.Tilt, 0f, 0f) * Quaternion.Euler(0f, 0f, -p.Bend) * Quaternion.Euler(0f, -p.Twist, 0f);
-            hips.localPosition = hip;
-            hips.localRotation = Quaternion.Euler(p.Tilt * 0.4f, -p.Twist * 0.35f, -p.Bend * 0.3f);
-            chest.localPosition = hip + Vector3.up * 0.1f;
-            chest.localRotation = spine;
-            // Eyes on the way ahead: undo most of the fold, and look further round than the chest.
-            head.localRotation = Quaternion.Euler(0f, -Mathf.Clamp(p.Look - p.Twist, -70f, 70f), p.Bend * 0.65f);
+            Quaternion middle = Quaternion.Slerp(hipTurn, spine, 0.5f);
+            var hip = new Vector3(p.HipBack, p.HipHeight, p.HipShift);
 
-            Vector3 shoulders = chest.localPosition;
-            for (int i = 0; i < 2; i++)
-            {
-                float z = i == 0 ? 1f : -1f;
-                Vector3 foot = i == 0 ? p.FootFront : p.FootRear;
-                Vector3 ankle = foot + p.FootTurn * new Vector3(-0.03f, 0.17f, 0f);
-                Vector3 joint = hip + hips.localRotation * new Vector3(0f, -0.03f, z * 0.095f);
-                Bone(thighs[i], shins[i], joint, ankle, Thigh, Shin, new Vector3(1f, 0f, z * 0.35f));
-                boots[i].localPosition = foot;
-                boots[i].localRotation = p.FootTurn * Quaternion.Euler(0f, i == 0 ? -14f : 8f, 0f);
+            Vector3 ankle0 = p.FootFront + p.TurnFront * Ankle, ankle1 = p.FootRear + p.TurnRear * Ankle;
+            Vector3 socket0 = hipTurn * new Vector3(0f, -0.045f, 0.105f), socket1 = hipTurn * new Vector3(0f, -0.045f, -0.105f);
+            if (!p.Loose)
+                for (int i = 0; i < 3; i++)     // sink until both feet are within reach
+                    hip.y -= Mathf.Max(0f, Mathf.Max((hip + socket0 - ankle0).magnitude, (hip + socket1 - ankle1).magnitude) - LegReach);
 
-                Vector3 hand = i == 0 ? p.HandFront : p.HandRear;
-                Vector3 shoulder = shoulders + spine * new Vector3(0f, 0.32f, z * 0.22f);
-                Vector3 wrist = Bone(uppers[i], fores[i], shoulder, hand, UpperArm, Forearm, new Vector3(-0.7f, -0.8f, z * 0.2f));
-                hands[i].localPosition = wrist;
-                hands[i].localRotation = fores[i].localRotation;
-            }
-            MoveCloth(p, dt);
+            Vector3 bellyAt = hip + hipTurn * new Vector3(0f, 0.08f, 0f), chestAt = bellyAt + middle * new Vector3(0f, 0.08f, 0f);
+            Put(hips, hip, hipTurn);
+            Put(belly, bellyAt, middle);
+            Put(chest, chestAt, spine);
+            Quaternion gaze = Quaternion.Euler(p.Tilt * 0.3f, -(p.Twist + Mathf.Clamp(p.Look - p.Twist, -72f, 72f)), 0f) * Quaternion.Euler(0f, 0f, -p.Nod);
+            Quaternion throat = Quaternion.Slerp(spine, gaze, 0.45f);
+            Vector3 neckAt = chestAt + spine * new Vector3(0f, 0.3f, 0f), headAt = neckAt + throat * new Vector3(0f, 0.075f, 0f);
+            Put(neck, neckAt, throat);
+            Put(head, headAt, gaze);
+            SwayHair(headAt, gaze, dt);
+
+            Limb(0, hip + socket0, ankle0, p.TurnFront, p.Splay);
+            Limb(1, hip + socket1, ankle1, p.TurnRear, p.Splay);
+            Reach(0, chestAt, spine, p.HandFront);
+            Reach(1, chestAt, spine, p.HandRear);
+            MoveCloth(hip, hipTurn, chestAt, spine, neckAt, throat, dt);
         }
 
-        /// <summary>Two rigid bones from a joint to a goal, bending toward a hint.</summary>
+        void Limb(int i, Vector3 from, Vector3 to, Quaternion foot, float splay)
+        {
+            float side = i == 0 ? 1f : -1f;
+            Vector3 pole = foot * Vector3.right + new Vector3(0f, 0.25f, side * splay);
+            Vector3 end = Bend(from, to, Thigh, Shin, pole, thigh[i], knee[i], shin[i], out Vector3 joint);
+            Put(boot[i], end - foot * Ankle, foot);
+            legFrom[i] = from; legTo[i] = joint;
+            legFrom[i + 2] = joint; legTo[i + 2] = end;
+        }
+
+        void Reach(int i, Vector3 chestAt, Quaternion spine, Vector3 to)
+        {
+            float side = i == 0 ? 1f : -1f;
+            Vector3 from = chestAt + spine * new Vector3(0f, 0.235f, side * 0.262f);
+            Vector3 pole = spine * new Vector3(-0.75f, -0.55f, side * 0.35f);
+            Vector3 wrist = to - (to - from).normalized * Palm;
+            Vector3 end = Bend(from, wrist, UpperArm, Forearm, pole, upper[i], elbow[i], fore[i], out Vector3 _);
+            // The palm goes on to the goal, so a grab closes on the board's edge.
+            Vector3 along = to - end;
+            Quaternion straight = bones[fore[i]].localRotation;
+            Put(hand[i], end, along.sqrMagnitude > 1e-6f ? Quaternion.RotateTowards(straight, Aim(along.normalized, straight * Vector3.right), 55f) : straight);
+        }
+
+        /// <summary>Two bones and the joint between them, bending toward the pole.</summary>
         /// <returns>Where the end really is, which is short of the goal when that is out of reach.</returns>
-        static Vector3 Bone(Transform first, Transform second, Vector3 from, Vector3 to, float a, float b, Vector3 hint)
+        Vector3 Bend(Vector3 from, Vector3 to, float a, float b, Vector3 pole, int first, int joint, int second, out Vector3 middle)
         {
-            Vector3 span = to - from;
-            float distance = Mathf.Clamp(span.magnitude, 0.08f, (a + b) * 0.995f);
-            Vector3 along = span.sqrMagnitude > 1e-6f ? span.normalized : Vector3.down;
-            to = from + along * distance;
-            float reach = (a * a - b * b + distance * distance) / (2f * distance);
-            float height = Mathf.Sqrt(Mathf.Max(0f, a * a - reach * reach));
-            Vector3 side = Vector3.ProjectOnPlane(hint, along);
+            Vector3 span = to - from, along = span.sqrMagnitude > 1e-6f ? span.normalized : Vector3.down;
+            float distance = Mathf.Clamp(span.magnitude, 0.13f, (a + b) * 0.995f);
+            float reach = (a * a - b * b + distance * distance) / (2f * distance), height = Mathf.Sqrt(Mathf.Max(0f, a * a - reach * reach));
+            Vector3 side = Vector3.ProjectOnPlane(pole, along);
             side = side.sqrMagnitude > 1e-6f ? side.normalized : Vector3.right;
-            Vector3 middle = from + along * reach + side * height;
-            Place(first, from, middle, a);
-            Place(second, middle, to, b);
-            return to;
+            middle = from + along * reach + side * height;
+            Vector3 end = from + along * distance;
+            Quaternion top = Aim((middle - from).normalized, side), low = Aim((end - middle).normalized, side);
+            Put(first, from, top);
+            Put(joint, middle, Quaternion.Slerp(top, low, 0.5f));
+            Put(second, middle, low);
+            return end;
         }
 
-        static void Place(Transform bone, Vector3 from, Vector3 to, float length)
+        void SwayHair(Vector3 headAt, Quaternion gaze, float dt)
         {
-            bone.localPosition = from;
-            bone.localRotation = Quaternion.FromToRotation(Vector3.up, to - from);
-            bone.localScale = new Vector3(1f, length, 1f);
-        }
-
-        void MoveCloth(in FigurePose p, float dt)
-        {
-            float blend = 1f - Mathf.Exp(-9f * dt);
-            clothBack = Mathf.Lerp(clothBack, p.Wind, blend);
-            clothLift = Mathf.Lerp(clothLift, p.Lift, blend);
-            flutter += dt * (5f + 14f * Mathf.Abs(clothBack));
-            float wave = Mathf.Sin(flutter) * (0.3f + Mathf.Abs(clothBack));
-            float fold = Mathf.Clamp01((0.85f - p.HipHeight) * 2.2f);
-            for (int i = 0; i < 4; i++)
+            float climb = settled ? Mathf.Clamp((headAt.y + Root.position.y - hairHeight) / Mathf.Max(dt, 1e-3f), -9f, 9f) : 0f;
+            hairHeight = headAt.y + Root.position.y;
+            var goal = new Vector2(Mathf.Clamp(-climb * 3.5f, -20f, 20f), 0f);
+            for (float left = Mathf.Min(dt, 0.1f); left > 0f; left -= 0.0125f)
             {
-                bool frontHalf = i < 2;
-                float open = (frontHalf ? 12f + 62f * fold : -10f - 24f * fold) + (frontHalf ? 1f : -1f) * 55f * Mathf.Max(0f, clothLift);
-                // The nose points along +z, so wind sweeps the panels toward -z.
-                coat[i].localRotation = Quaternion.Euler(clothBack * 32f + wave * 5f * (i % 2 == 0 ? 1f : -1f), 0f, open + wave * 4f);
+                float step = Mathf.Min(left, 0.0125f);
+                hairSpeed += ((goal - hairLean) * 220f - hairSpeed * 13f) * step;
+                hairLean += hairSpeed * step;
             }
-            weight.localRotation = Quaternion.Euler(clothBack * 28f + wave * 6f, 0f, wave * 8f - 90f * Mathf.Max(0f, clothLift) * 0.6f);
-            // At rest the scarf hangs down the back; at speed it streams out behind.
-            float stream = Mathf.Clamp01(Mathf.Abs(clothBack) + Mathf.Max(0f, clothLift) * 0.5f);
-            scarf[0].localRotation = Quaternion.Euler(0f, -80f * clothBack, Mathf.Lerp(72f, 8f, stream) - 45f * clothLift + wave * 8f);
-            for (int i = 1; i < 3; i++)
-                scarf[i].localRotation = Quaternion.Euler(0f, Mathf.Sin(flutter - i * 1.1f) * 16f * stream, Mathf.Sin(flutter * 0.8f - i * 1.3f) * 20f * (0.2f + stream));
+            Put(mop, headAt + gaze * new Vector3(-0.03f, 0.22f, 0f), gaze * Quaternion.Euler(0f, 0f, -hairLean.x));
+        }
+
+        public void ResetCloth() => settled = false;
+
+        void MoveCloth(Vector3 hip, Quaternion hipTurn, Vector3 chestAt, Quaternion spine, Vector3 neckAt, Quaternion throat, float dt)
+        {
+            // Everything here is measured from Root, in world directions.
+            Quaternion world = Root.rotation;
+            Quaternion hipsNow = world * hipTurn;
+            for (int i = 0; i < CoatStrands; i++) anchors[i] = world * (hip + hipTurn * CoatPoint(i / (CoatStrands - 1f), 0f, 0f));
+            anchors[CoatStrands] = world * (neckAt + throat * new Vector3(-0.17f, 0.0f, -0.07f));
+            anchors[CoatStrands + 1] = world * (neckAt + throat * new Vector3(-0.17f, 0.01f, 0.02f));
+            anchors[CoatStrands + 2] = world * (hip + hipTurn * new Vector3(-0.08f, 0.05f, -0.2f));
+
+            Vector3 here = Root.position;
+            if (!settled || (here - lastRoot).sqrMagnitude > 25f)
+            {
+                settled = true;
+                lastRoot = here;
+                hairLean = hairSpeed = Vector2.zero;
+                for (int i = 0; i < strands.Length; i++) strands[i].Rest(anchors[i], i < CoatStrands ? hipsNow * coatRest[i, 2].normalized : Vector3.down);
+            }
+            Vector3 travel = Vector3.ClampMagnitude((here - lastRoot) / dt, 45f);
+            lastRoot = here;
+
+            int steps = Mathf.Clamp(Mathf.CeilToInt(dt / 0.0125f), 1, 8);
+            float step = dt / steps, time = Time.time;
+            Vector3 low = world * (hip + hipTurn * new Vector3(0f, -0.1f, 0f)), high = world * (chestAt + spine * new Vector3(0f, 0.2f, 0f));
+            Vector3 up = world * Vector3.up, behind = world * spine * Vector3.left;
+            for (int n = 1; n <= steps; n++)
+            {
+                float share = n / (float)steps;
+                for (int i = 0; i < CoatStrands; i++)
+                    for (int k = 1; k <= 2; k++) strands[i].Pull(k, anchors[i] + hipsNow * coatRest[i, k], 24f, step);
+                for (int i = 0; i < strands.Length; i++) strands[i].Predict(anchors[i], share, step, time - dt * (1f - share), travel);
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int i = 0; i < CoatStrands; i++)
+                    {
+                        for (int k = 0; k < 4; k++) strands[i].PushOut(world * legFrom[k], world * legTo[k], k < 2 ? 0.19f : 0.17f, hipsNow * radials[i]);
+                        strands[i].StayAhead(anchors[i] - hipsNow * radials[i] * 0.03f, hipsNow * radials[i]);
+                        strands[i].StayAhead(up * 0.2f, up);
+                    }
+                    KeepTogether();
+                    for (int i = 0; i < CoatStrands; i++) strands[i].Hold();
+                }
+                Scarf.PushOut(low, high, 0.24f, behind);
+                Stub.PushOut(low, high, 0.24f, behind);
+                Scarf.Hold();
+                Stub.Hold();
+                Debt.PushOut(world * legFrom[0], world * legTo[0], 0.17f);
+                Debt.PushOut(world * legFrom[1], world * legTo[1], 0.17f);
+                Debt.Hold();
+                for (int i = 0; i < strands.Length; i++) strands[i].Settle(step, travel);
+            }
+            for (int i = 0; i < strands.Length; i++) strands[i].EndFrame(anchors[i]);
+
+            for (int i = 0; i < CoatStrands; i++)
+            {
+                Vector3 pole = hipsNow * radials[i];
+                Hang(coat[i, 0], strands[i], 0, pole, here);
+                Hang(coat[i, 1], strands[i], 1, pole, here);
+            }
+            Vector3 back = world * spine * Vector3.left;
+            for (int i = 0; i < ScarfLinks; i++) Hang(scarf[i], Scarf, i, back, here);
+            for (int i = 0; i < StubLinks; i++) Hang(stub[i], Stub, i, back, here);
+            Hang(chain, Debt, 0, hipsNow * Vector3.right, here);
+            Hang(debt, Debt, 1, hipsNow * Vector3.right, here);
+        }
+
+        /// <summary>Neighbouring coat panels are sewn together: they neither cross nor drift apart.</summary>
+        void KeepTogether()
+        {
+            for (int k = 1; k <= 2; k++)
+                for (int i = 1; i < CoatStrands; i++)
+                {
+                    Vector3[] a = strands[i - 1].Points, b = strands[i].Points;
+                    Vector3 span = b[k] - a[k];
+                    float far = span.magnitude, held = Mathf.Clamp(far, neighbour * 0.65f, neighbour * 1.25f);
+                    if (far < 1e-4f || Mathf.Approximately(far, held)) continue;
+                    Vector3 fix = span * ((far - held) / far * 0.5f);
+                    a[k] += fix;
+                    b[k] -= fix;
+                }
+        }
+
+        void Hang(int bone, ClothStrand strand, int link, Vector3 pole, Vector3 origin)
+        {
+            Vector3 along = strand.Points[link + 1] - strand.Points[link];
+            bones[bone].SetPositionAndRotation(origin + strand.Points[link], Aim(along.normalized, pole));
         }
     }
 }

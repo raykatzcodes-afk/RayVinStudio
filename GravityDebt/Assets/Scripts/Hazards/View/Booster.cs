@@ -161,11 +161,11 @@ namespace GravityDebt.Hazards
         {
             var hoop = Part(key + " hoop", gate.Model, s =>
             {
-                s.Hoop(ink, Vector3.zero, RingRadius + 0.15f, 0.2f, 8);
+                s.Hoop(ink, Vector3.zero, RingRadius + 0.2f, 0.26f, 8);
                 for (int i = 0; i < 4; i++)
                 {
                     float a = i * Mathf.PI * 0.5f;
-                    s.Gem(Ink.Gold, 5, new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0f) * (RingRadius + 0.2f), new Vector3(0.24f, 0.24f, 0.4f));
+                    s.Gem(Ink.Gold, 5, new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0f) * (RingRadius + 0.2f), new Vector3(0.32f, 0.32f, 0.5f));
                 }
             });
             Turning(hoop, new Vector3(0f, 1.3f, 0f), Vector3.forward, 70f);

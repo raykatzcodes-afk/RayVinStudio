@@ -3,15 +3,21 @@ using UnityEngine;
 
 namespace GravityDebt.Board
 {
-    /// <summary>Low camera behind the direction of travel. It widens with speed and slides in front of walls.
-    /// Distance, lens and shake come from GameSettings; a close or wide setting also drops the camera toward the ground.</summary>
+    /// <summary>
+    /// A filmer on a second board: low, close and a little to one side, rolling into turns and trailing a moment behind. The
+    /// lens widens with speed. Distance, lens and shake come from GameSettings, and it slides in front of walls.
+    /// </summary>
     [DefaultExecutionOrder(100)]
     public sealed class ChaseCamera : MonoBehaviour
     {
         public float SpeedWidening = 20f;   // extra field of view at FastSpeed
         public float FastSpeed = 22f;
         public float TurnTime = 0.22f;
-        public float FollowTime = 0.07f;
+        public float FollowTime = 0.09f;
+        public float Trail = 0.035f;        // seconds of travel the filmer lags behind
+        public float SideStep = 0.55f;      // metres off the line at the default distance
+        public float TiltPerTurn = 0.07f;   // degrees of roll per degree a second of turning
+        public float MaxTilt = 9f;
         public float LookAhead = 0.16f;     // seconds of travel
         public float Radius = 0.25f;
         public float SnapDistance = 12f;    // a jump longer than this is a teleport
@@ -20,7 +26,7 @@ namespace GravityDebt.Board
         IRider rider;
         Camera lens;
         Vector3 focus, focusVelocity, heading = Vector3.forward, headingVelocity, look;
-        float arm, distance = 4.6f, height = 1.5f, baseView = 62f, fastView = 82f;
+        float arm, distance = 3.4f, height = 1f, aside = 0.55f, tilt, turning, baseView = 62f, fastView = 82f;
 
         // Kicks: a damped spring that landings and boosts push. x is a dip in metres, y a widening in degrees.
         Vector2 kick, kickVelocity;
@@ -45,12 +51,15 @@ namespace GravityDebt.Board
 
         void ReadSettings()
         {
-            distance = Mathf.Clamp(GameSettings.CameraDistance, 2f, 10f);
+            // The setting is the longest the arm gets; the filmer works at about two thirds of it.
+            float setting = Mathf.Clamp(GameSettings.CameraDistance, 2f, 10f);
+            distance = setting * 0.66f;
             baseView = Mathf.Clamp(GameSettings.FieldOfView, 40f, 100f);
             fastView = Mathf.Min(baseView + SpeedWidening * Mathf.InverseLerp(115f, 60f, baseView), 108f);
-            // Close and wide is the skate-video look: down by the wheels, looking slightly up at the rider.
-            float close = Mathf.InverseLerp(4.6f, 3f, distance), wide = Mathf.InverseLerp(66f, 92f, baseView);
-            height = Mathf.Lerp(Mathf.Lerp(1.5f, 2f, Mathf.InverseLerp(4.6f, 8f, distance)), 0.62f, Mathf.Clamp01(0.6f * close + 0.6f * wide));
+            // Closer or wider goes lower, down to the wheels.
+            float wide = Mathf.InverseLerp(66f, 92f, baseView);
+            height = Mathf.Max(0.5f, 0.42f + 0.18f * distance - 0.3f * wide);
+            aside = SideStep * distance / 3.4f;
             shake = GameSettings.CameraShake;
         }
 
@@ -106,6 +115,7 @@ namespace GravityDebt.Board
             headingVelocity = focusVelocity = Vector3.zero;
             focus = Target();
             look = Vector3.zero;
+            tilt = turning = 0f;
             arm = ArmVector().magnitude;
             kick = kickVelocity = Vector2.zero;
             view = baseView;
@@ -116,7 +126,7 @@ namespace GravityDebt.Board
         // A destroyed Unity object still looks non-null through an interface.
         bool HasRider() => rider is Object o && o != null;
 
-        Vector3 Target() => rider.Transform.position + Vector3.up;
+        Vector3 Target() => rider.Transform.position + Vector3.up * 0.95f;
 
         void LateUpdate()
         {
@@ -127,7 +137,10 @@ namespace GravityDebt.Board
             if ((target - focus).sqrMagnitude > SnapDistance * SnapDistance) { Snap(); return; }
 
             Vector3 velocity = rider.Velocity;
-            focus = Vector3.SmoothDamp(focus, target, ref focusVelocity, FollowTime, Mathf.Infinity, dt);
+            // Aiming ahead of the rider cancels the lag of the smoothing, except for the bit we want.
+            Vector3 lead = velocity * Mathf.Max(0f, FollowTime - Trail);
+            focus = Vector3.SmoothDamp(focus, target + lead, ref focusVelocity, FollowTime, Mathf.Infinity, dt);
+            Vector3 oldHeading = heading;
 
             // Going straight up a wall there is no sideways travel, so keep the last heading.
             Vector3 flat = Vector3.ProjectOnPlane(velocity, Vector3.up);
@@ -140,6 +153,10 @@ namespace GravityDebt.Board
                 heading.y = 0f;
                 heading = heading.sqrMagnitude > 1e-4f ? heading.normalized : goal;
             }
+
+            float yaw = Vector3.SignedAngle(oldHeading, heading, Vector3.up) / dt;
+            turning = Mathf.Lerp(turning, Mathf.Clamp(yaw, -200f, 200f), 1f - Mathf.Exp(-8f * dt));
+            tilt = Mathf.Lerp(tilt, Mathf.Clamp(-turning * TiltPerTurn, -MaxTilt, MaxTilt), 1f - Mathf.Exp(-5f * dt));
 
             float blend = 1f - Mathf.Exp(-5f * dt);
             look = Vector3.Lerp(look, Vector3.ClampMagnitude(velocity * LookAhead, 3f), blend);
@@ -154,7 +171,8 @@ namespace GravityDebt.Board
             Aim();
         }
 
-        Vector3 ArmVector() => -heading * distance + Vector3.up * (height - 1f);
+        Vector3 ArmVector() => -heading * distance + Vector3.Cross(Vector3.up, heading) * aside + Vector3.up * (height - 0.95f)
+            - Vector3.up * Mathf.Clamp(look.y * 0.35f, -0.9f, 0.35f);
 
         float FreeArm()
         {
@@ -170,8 +188,8 @@ namespace GravityDebt.Board
         {
             Vector3 position = focus + ArmVector().normalized * arm + Vector3.down * kick.x;
             transform.position = position;
-            Vector3 toward = focus + look + heading * 1.2f - position;
-            if (toward.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.LookRotation(toward, Vector3.up);
+            Vector3 toward = focus + look + heading * 2.6f + Vector3.up * 0.1f - position;
+            if (toward.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.LookRotation(toward, Vector3.up) * Quaternion.Euler(0f, 0f, tilt);
         }
     }
 }

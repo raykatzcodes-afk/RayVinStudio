@@ -20,6 +20,9 @@ namespace GravityDebt.Hazards
         readonly Transform beacon;
         readonly EnemyModels look;
         readonly Vector3[] scales;
+        readonly Vector3[] last;       // where each model was drawn, for landings, leans and stops
+        readonly float[] rate;
+        float lastTime = -1f, frame, impact, lean, nextDust;
         bool visible = true;
 
         public Enemy(EnemyPlacement placement, int depth, Transform parent, Material matte)
@@ -35,6 +38,8 @@ namespace GravityDebt.Hazards
             models = new Transform[count];
             scales = new Vector3[count];
             stretched = new bool[count];
+            last = new Vector3[count];
+            rate = new float[count];
             for (int i = 0; i < count; i++)
             {
                 models[i] = look.Make(i);
@@ -101,6 +106,9 @@ namespace GravityDebt.Hazards
         {
             if (!visible || Dead) return;
             float warning = Brain.Warning;
+            frame = lastTime >= 0f ? Mathf.Clamp(time - lastTime, 0f, 0.1f) : 0f;
+            lastTime = time;
+            impact = Mathf.MoveTowards(impact, 0f, frame * 4f);
             for (int i = 0; i < models.Length; i++) DrawDanger(i, blend, time, warning);
 
             for (int i = 0; i < frames.Length; i++)
@@ -161,6 +169,7 @@ namespace GravityDebt.Hazards
                 float pulse = Brain.Kind == EnemyKind.TallyGate ? 1f + 0.35f * Mathf.Sin(time * 40f) : 1f;
                 // A capsule reaches one radius past each end, and so does the model.
                 model.localScale = new Vector3(now.Radius * pulse, now.Radius * pulse, length + 2f * now.Radius);
+                Grind(i, a, b, length, time);
                 return;
             }
 
@@ -170,7 +179,10 @@ namespace GravityDebt.Hazards
             float burst = Brain.Kind == EnemyKind.InterestMine ? now.Radius / 0.45f * (1f + 0.5f * warning) : 1f;
             model.localPosition = a + new Vector3(bounce, crouches && a.y < 1.2f ? -now.Radius * 0.6f * squash : 0f, 0f);
             Vector3 size = scales[i] * burst;
-            model.localScale = new Vector3(size.x * (1f + 0.6f * squash), size.y * (1f - squash), size.z * (1f + 0.4f * squash));
+            if (i == 0) Land(a, now.Radius, time);
+            // Heavy things flatten as they land, then spring back.
+            float flat = i == 0 ? 0.3f * impact * Mathf.Cos((1f - impact) * 7f) : 0f, spread = 1f + 0.6f * squash + 0.5f * flat;
+            model.localScale = new Vector3(size.x * spread, size.y * (1f - squash - flat), size.z * (spread - 0.2f * squash));
 
             Vector3 facing = now.Facing.sqrMagnitude > 1e-4f ? now.Facing : Vector3.back;
             bool rolls = Brain.Kind == EnemyKind.LeadWeight || (now.Shot && Brain.Kind == EnemyKind.TollCaster);
@@ -179,8 +191,55 @@ namespace GravityDebt.Hazards
             if (rolls) turn *= Quaternion.Euler(Mathf.Repeat(Mathf.Abs(now.Roll), 360f), 0f, 0f);
             else if (Brain.Kind == EnemyKind.InterestMine) turn *= Quaternion.Euler(0f, now.Roll, 0f);
             else turn *= Quaternion.Euler(0f, 0f, now.Roll);
+            if (i == 0 && Brain.Kind == EnemyKind.LampBailiff) turn = Quaternion.Euler(0f, 0f, -lean) * turn;
             if (Brain.StunLeft > 0f) turn *= Quaternion.Euler(0f, 0f, 24f + 8f * Mathf.Sin(time * 9f));
             model.localRotation = turn;
+        }
+
+        /// <summary>Dust and a squash when a fast fall stops, dust behind a rolling weight, and the lean of a hovering collector.</summary>
+        void Land(Vector3 at, float radius, float time)
+        {
+            if (frame <= 0f) { last[0] = at; return; }
+            Vector3 speed = (at - last[0]) / frame;
+            last[0] = at;
+            if (speed.sqrMagnitude > 1600f) { rate[0] = 0f; return; }      // put back to its start
+            lean = Mathf.Lerp(lean, Mathf.Clamp(speed.x * 7f, -24f, 24f), 1f - Mathf.Exp(-8f * frame));
+            var sparks = Sparks.Current;
+            bool heavy = Brain.Kind == EnemyKind.StampPress || Brain.Kind == EnemyKind.StompingSafe || Brain.Kind == EnemyKind.LedgerHound;
+            if (heavy && rate[0] < -2.5f && speed.y > -0.5f)
+            {
+                impact = 1f;
+                Vector3 ground = Root.TransformPoint(new Vector3(at.x, 0f, at.z));
+                bool light = Brain.Kind == EnemyKind.LedgerHound;
+                sparks?.Dust(ground, radius * 0.9f, light ? 10 : 26, light ? 2.5f : 6f);
+                if (!light) sparks?.Burst(ground + Vector3.up * 0.2f, Ink.Gold, 12, 5f);
+            }
+            if (Brain.Kind == EnemyKind.LeadWeight && time > nextDust && new Vector2(speed.x, speed.z).sqrMagnitude > 4f)
+            {
+                nextDust = time + 0.07f;
+                sparks?.Dust(Root.TransformPoint(new Vector3(at.x, 0f, at.z)), 0.3f, 2, 0.9f);
+            }
+            rate[0] = speed.y;
+        }
+
+        /// <summary>Sparks where jaws slam to a stop and where a spinning bar's tips scrape round.</summary>
+        void Grind(int i, Vector3 a, Vector3 b, float length, float time)
+        {
+            if (frame <= 0f) { last[i].x = length; return; }
+            float speed = (length - last[i].x) / frame;
+            last[i].x = length;
+            if (Brain.Kind == EnemyKind.RepoClamp && rate[i] > 3f && speed < 1f)
+            {
+                Vector3 tip = Root.TransformPoint(Mathf.Abs(a.x) < Mathf.Abs(b.x) ? a : b);
+                Sparks.Current?.Burst(tip, Ink.Gold, 14, 5f);
+                Sparks.Current?.Dust(Root.TransformPoint(new Vector3(0f, 0f, a.z)), 0.4f, 8, 3f);
+            }
+            if (Brain.Kind == EnemyKind.Compounder && i == 0 && Brain.StunLeft <= 0f && time > nextDust)
+            {
+                nextDust = time + 0.06f;
+                Sparks.Current?.Burst(Root.TransformPoint(Random.value < 0.5f ? a : b), Ink.Ember, 1, 1.6f);
+            }
+            rate[i] = speed;
         }
 
         static void Set(Transform t, bool on) { if (t.gameObject.activeSelf != on) t.gameObject.SetActive(on); }

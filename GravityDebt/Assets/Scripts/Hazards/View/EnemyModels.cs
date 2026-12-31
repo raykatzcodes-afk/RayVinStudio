@@ -51,7 +51,8 @@ namespace GravityDebt.Hazards
                 .Prism(Ink.Ember, 6, new Vector3(0f, -0.02f, 0f), 0.3f, 0.36f, 0.42f)
                 .Prism(Ink.Iron, 6, new Vector3(0f, 0.27f, 0f), 0.52f, 0.2f, 0.2f)
                 .Prism(Ink.Iron, 6, new Vector3(0f, -0.3f, 0f), 0.2f, 0.42f, 0.16f)
-                .Box(Ink.Brass, new Vector3(0f, 0.03f, 0.34f), new Vector3(0.5f, 0.1f, 0.1f))
+                .Box(Ink.Brass, new Vector3(0f, -0.08f, 0.34f), new Vector3(0.36f, 0.09f, 0.1f))
+                .Box(Ink.Soot, new Vector3(0f, 0.12f, 0.31f), new Vector3(0.54f, 0.2f, 0.1f))
                 .Box(Ink.Alarm, new Vector3(-0.13f, 0.1f, 0.38f), new Vector3(0.13f, 0.1f, 0.08f), new Vector3(0f, 0f, -20f))
                 .Box(Ink.Alarm, new Vector3(0.13f, 0.1f, 0.38f), new Vector3(0.13f, 0.1f, 0.08f), new Vector3(0f, 0f, 20f))
                 .Prism(Ink.Brass, 5, new Vector3(0f, 0.48f, 0f), 0.06f, 0.06f, 0.3f)
@@ -89,6 +90,8 @@ namespace GravityDebt.Hazards
                 .Prism(Ink.Alarm, 8, new Vector3(0f, -0.72f, 0f), 0.86f, 0.9f, 0.14f)
                 .Prism(Ink.Brass, 8, new Vector3(0f, -0.5f, 0f), 0.95f, 0.9f, 0.32f)
                 .Prism(Ink.Timber, 6, new Vector3(0f, 0.1f, 0f), 0.6f, 0.28f, 0.9f)
+                .Prism(Ink.Iron, 8, new Vector3(0f, -0.28f, 0f), 0.72f, 0.66f, 0.16f)
+                .Prism(Ink.Brass, 6, new Vector3(0f, 0.52f, 0f), 0.38f, 0.38f, 0.14f)
                 .Lump(Ink.Timber, 6, new Vector3(0f, 0.85f, 0f), new Vector3(0.42f, 0.38f, 0.42f))
                 .Prism(Ink.Iron, 5, new Vector3(0f, 2.6f, 0f), 0.13f, 0.13f, 3f));
             body.localScale = Vector3.one * r;
@@ -106,7 +109,7 @@ namespace GravityDebt.Hazards
             for (int i = 0; i < 5; i++)
             {
                 var turn = Quaternion.Euler(0f, i * 72f, 0f);
-                s.Prism(Ink.Iron, 4, turn * new Vector3(0f, 0.08f, 0.42f), 0.08f, 0.01f, 0.24f, new Vector3(80f, i * 72f, 0f));
+                s.Prism(Ink.Lead, 4, turn * new Vector3(0f, 0.08f, 0.42f), 0.08f, 0.01f, 0.24f, new Vector3(80f, i * 72f, 0f));
             }
         });
 
@@ -121,8 +124,11 @@ namespace GravityDebt.Hazards
                 .Box(Ink.Leather, new Vector3(0f, 0.42f, 0.52f), new Vector3(0.42f, 0.16f, 0.56f), new Vector3(-10f, 0f, 0f), 0.85f)
                 .Box(Ink.Parchment, new Vector3(0f, 0.3f, 0.54f), new Vector3(0.34f, 0.1f, 0.5f), new Vector3(4f, 0f, 0f))
                 .Box(Ink.Leather, new Vector3(0f, 0.2f, 0.5f), new Vector3(0.4f, 0.1f, 0.52f), new Vector3(16f, 0f, 0f))
-                .Box(Ink.Alarm, new Vector3(-0.15f, 0.5f, 0.66f), new Vector3(0.12f, 0.08f, 0.2f), new Vector3(0f, 0f, -15f))
-                .Box(Ink.Alarm, new Vector3(0.15f, 0.5f, 0.66f), new Vector3(0.12f, 0.08f, 0.2f), new Vector3(0f, 0f, 15f))
+                .Box(Ink.Soot, new Vector3(0f, 0.5f, 0.68f), new Vector3(0.44f, 0.16f, 0.18f))
+                .Box(Ink.Gold, new Vector3(-0.12f, 0.51f, 0.75f), new Vector3(0.14f, 0.09f, 0.1f), new Vector3(0f, 0f, -18f))
+                .Box(Ink.Gold, new Vector3(0.12f, 0.51f, 0.75f), new Vector3(0.14f, 0.09f, 0.1f), new Vector3(0f, 0f, 18f))
+                .Prism(Ink.Parchment, 4, new Vector3(-0.13f, 0.27f, 0.79f), 0.045f, 0f, 0.16f)
+                .Prism(Ink.Parchment, 4, new Vector3(0.13f, 0.27f, 0.79f), 0.045f, 0f, 0.16f)
                 .Prism(Ink.Cloth, 4, new Vector3(-0.16f, 0.62f, 0.32f), 0.1f, 0f, 0.28f, new Vector3(-20f, 0f, 14f))
                 .Prism(Ink.Cloth, 4, new Vector3(0.16f, 0.62f, 0.32f), 0.1f, 0f, 0.28f, new Vector3(-20f, 0f, -14f)));
             for (int i = 0; i < 4; i++)
@@ -199,6 +205,8 @@ namespace GravityDebt.Hazards
             .Box(Ink.Iron, new Vector3(0f, 0.08f, 0f), new Vector3(1.15f, 1.05f, 1f), default, 0.92f)
             .Box(Ink.Lead, new Vector3(0f, 0.08f, 0.5f), new Vector3(0.9f, 0.8f, 0.1f))
             .Prism(Ink.Brass, 6, new Vector3(0f, -0.05f, 0.58f), 0.18f, 0.14f, 0.14f, new Vector3(90f, 0f, 0f))
+            .Box(Ink.Soot, new Vector3(0f, 0.31f, 0.53f), new Vector3(0.8f, 0.24f, 0.08f))
+            .Box(Ink.Brass, new Vector3(0f, 0.6f, 0f), new Vector3(0.5f, 0.1f, 0.3f))
             .Box(Ink.Alarm, new Vector3(-0.24f, 0.32f, 0.56f), new Vector3(0.22f, 0.1f, 0.08f), new Vector3(0f, 0f, -18f))
             .Box(Ink.Alarm, new Vector3(0.24f, 0.32f, 0.56f), new Vector3(0.22f, 0.1f, 0.08f), new Vector3(0f, 0f, 18f))
             .Box(Ink.Leather, new Vector3(-0.32f, -0.57f, 0.1f), new Vector3(0.42f, 0.26f, 0.85f), default, 0.8f)
@@ -250,7 +258,7 @@ namespace GravityDebt.Hazards
                     float high = brain.Kind == EnemyKind.StampPress ? 5.2f : 5.1f;
                     Post(-w - 0.3f, high, at.z);
                     Post(w + 0.3f, high, at.z);
-                    Rail(w, high, at.z, 0.28f);
+                    Rail(w, high, at.z, 0.42f);
                     break;
                 case EnemyKind.Compounder:
                 case EnemyKind.Partition:
@@ -262,12 +270,12 @@ namespace GravityDebt.Hazards
         void Post(float x, float height, float z)
         {
             var post = Part("post", root, s => s
-                .Prism(Ink.Timber, 5, new Vector3(0f, 0.5f, 0f), 0.2f, 0.15f, 1f));
+                .Prism(Ink.Timber, 5, new Vector3(0f, 0.5f, 0f), 0.32f, 0.25f, 1f));
             post.localPosition = new Vector3(x, 0f, z);
             post.localScale = new Vector3(1f, height, 1f);
             var cap = Part("post cap", root, s => s
-                .Prism(Ink.Iron, 5, Vector3.zero, 0.3f, 0.24f, 0.22f)
-                .Gem(Ink.Ember, 5, new Vector3(0f, 0.28f, 0f), new Vector3(0.15f, 0.22f, 0.15f)));
+                .Prism(Ink.Iron, 5, Vector3.zero, 0.42f, 0.32f, 0.28f)
+                .Gem(Ink.Ember, 5, new Vector3(0f, 0.28f, 0f), new Vector3(0.2f, 0.32f, 0.2f)));
             cap.localPosition = new Vector3(x, height, z);
         }
 

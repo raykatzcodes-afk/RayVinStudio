@@ -22,32 +22,36 @@ namespace GravityDebt.Board
 
     /// <summary>
     /// Poses the board and the rider. Purely cosmetic: no colliders, and nothing here feeds back into physics.
-    /// The board goes first; the feet then find it, so boots stay planted whatever the deck does.
+    /// The board goes first and the feet follow it exactly. Hips, chest and hands ride on springs, so every change of pose
+    /// has weight, and a foot that changes its job (push, flick, catch) glides there from where it was.
     /// </summary>
-    public sealed class BoardVisual : MonoBehaviour
+    public sealed partial class BoardVisual : MonoBehaviour
     {
-        const float FootSpread = 0.25f;
-        const float WholeTurnHeight = 0.7f;
+        const float FrontSpot = 0.25f, RearSpot = -0.28f;
+        const float WholeTurnHeight = 0.75f;
+
+        enum FeetJob { Planted, Flicking, PushFront, PushRear, Falling }
 
         LookKit kit;
         BoardModel board;
         RiderFigure figure;
         Transform whole, boardPivot;
-        TrailRenderer trail;
-        ParticleSystem exhaust, spray;
-        Transform bubble, ring;
-        Material bubbleColor, ringColor;
         RideKind kind;
         bool built, tumbling;
         BoardPose pose;
 
-        float tumbleTime, sincePop = 10f, sinceCatch = 10f, sinceDash = 10f, sinceSlam = 10f, bubbleFlash;
+        float tumbleTime, sincePop = 10f, sinceCatch = 10f, sinceDash = 10f, sinceSlam = 10f, sinceLand = 10f, bubbleFlash;
         float squash;               // landing compression, springs back
-        float slamRadius;
+        float slamRadius, sink, idle, steer, leanNow, leanSpeed;
+        float gripFront, gripRear;  // 0..1, a hand closing on the board
         bool nolliePop;
         Quaternion boardLean = Quaternion.identity;
-        FigurePose shown;           // eased toward the wanted pose
+        FigurePose shown, motion;   // springs: where the body is and how fast each part moves
         bool hasShown;
+        FeetJob job;
+        Vector3 slipFront, slipRear;                    // what is left of a foot's glide from its last job
+        Quaternion twistFront = Quaternion.identity, twistRear = Quaternion.identity;
+        Vector3 grabFront, grabRear;
 
         void Awake() => Build();
 
@@ -76,8 +80,7 @@ namespace GravityDebt.Board
             kind = newKind;
             board.SetKind(newKind);
             PlaceTail();
-            ParticleSystem.MainModule main = spray.main;
-            main.startColor = newKind == RideKind.Sand ? new Color(0.9f, 0.75f, 0.48f, 0.9f) : new Color(0.97f, 0.99f, 1f, 0.95f);
+            ColourGround();
         }
 
         public void SetStyle(BoardStyle style)
@@ -89,79 +92,17 @@ namespace GravityDebt.Board
             trail.endColor = new Color(c.r, c.g, c.b, 0f);
         }
 
-        void PlaceTail()
-        {
-            trail.transform.localPosition = new Vector3(0f, 0.09f, -board.HalfLength);
-            exhaust.transform.localPosition = new Vector3(0f, 0.075f, -board.HalfLength * 0.8f - 0.16f);
-        }
-
-        void BuildEffects()
-        {
-            Material effect = kit.Effect(Color.white);
-            trail = kit.Empty("Trail", boardPivot).gameObject.AddComponent<TrailRenderer>();
-            trail.sharedMaterial = effect;
-            trail.time = 0.45f;
-            trail.startWidth = 0.18f;
-            trail.endWidth = 0f;
-            trail.minVertexDistance = 0.15f;
-            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            trail.emitting = false;
-
-            exhaust = Particles("Exhaust", boardPivot, effect, 0.35f, 4f, 0.13f, 10f);
-            exhaust.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            ParticleSystem.MainModule main = exhaust.main;
-            main.startColor = new Color(1f, 0.7f, 0.3f, 0.9f);
-
-            spray = Particles("Spray", whole, effect, 0.5f, 3f, 0.1f, 28f);
-            main = spray.main;
-            main.gravityModifier = 0.8f;
-
-            var ball = new FacetMesh(90).Loft(7, 0f, new Ring(-0.95f, 0.35f, 0.35f), new Ring(-0.45f, 0.85f, 0.85f),
-                new Ring(0.35f, 0.9f, 0.9f), new Ring(0.95f, 0.35f, 0.35f));
-            bubbleColor = kit.Effect(new Color(0.5f, 0.85f, 1f, 0.16f));
-            bubble = kit.Part("Shield", transform, ball, bubbleColor, new Vector3(0f, 0.85f, 0f));
-            var wave = new FacetMesh(91);
-            for (int i = 0; i < 12; i++)
-            {
-                Vector3 Rim(int k, float r) => new Vector3(Mathf.Cos(k * Mathf.PI / 6f) * r, 0f, Mathf.Sin(k * Mathf.PI / 6f) * r);
-                wave.Quad(Rim(i, 0.75f), Rim(i, 1f), Rim(i + 1, 1f), Rim(i + 1, 0.75f));
-            }
-            ringColor = kit.Effect(new Color(1f, 0.85f, 0.5f, 0.6f));
-            ring = kit.Part("Slam", transform, wave, ringColor, new Vector3(0f, 0.08f, 0f));
-            foreach (Transform t in new[] { bubble, ring })
-            {
-                t.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                t.gameObject.SetActive(false);
-            }
-        }
-
-        ParticleSystem Particles(string id, Transform parent, Material material, float life, float speed, float size, float angle)
-        {
-            var system = kit.Empty(id, parent).gameObject.AddComponent<ParticleSystem>();
-            ParticleSystem.MainModule main = system.main;
-            main.startLifetime = life;
-            main.startSpeed = speed;
-            main.startSize = size;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 250;
-            ParticleSystem.ShapeModule shape = system.shape;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = angle;
-            shape.radius = 0.07f;
-            ParticleSystem.SizeOverLifetimeModule shrink = system.sizeOverLifetime;
-            shrink.enabled = true;
-            shrink.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
-            ParticleSystem.EmissionModule emission = system.emission;
-            emission.rateOverTime = 0f;
-            system.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
-            return system;
-        }
-
         // ---- Moments -------------------------------------------------------------------------------------------------
 
         public void SetPose(BoardPose newPose) => pose = newPose;
 
-        public void Pop(bool nollie) { sincePop = 0f; nolliePop = nollie; squash = 0f; }
+        public void Pop(bool nollie)
+        {
+            sincePop = 0f;
+            nolliePop = nollie;
+            squash = 0f;
+            Puff(new Vector3(0f, 0.05f, nollie ? 0.4f : -0.4f), 7, 1.6f);
+        }
 
         public void Catch(FlipType flip)
         {
@@ -170,18 +111,30 @@ namespace GravityDebt.Board
             if (!board.Strapped && Mathf.Abs(yaw - 180f) < 1f) board.Reverse();
         }
 
-        public void Land(float impact) => squash = Mathf.Max(squash, Mathf.Clamp(impact * 0.1f, 0.15f, 1f));
+        public void Land(float impact)
+        {
+            squash = Mathf.Max(squash, Mathf.Clamp(impact * 0.13f, 0.25f, 1f));
+            sinceLand = 0f;
+            int count = Mathf.RoundToInt(Mathf.Clamp(impact * 1.6f, 4f, 18f));
+            Puff(new Vector3(0f, 0.05f, 0.25f), count, 1.2f + impact * 0.18f);
+            Puff(new Vector3(0f, 0.05f, -0.25f), count, 1.2f + impact * 0.18f);
+        }
 
         public void Dash() => sinceDash = 0f;
 
-        public void Slam(float radius) { sinceSlam = 0f; slamRadius = radius; }
+        public void Slam(float radius)
+        {
+            sinceSlam = 0f;
+            slamRadius = radius;
+            Puff(new Vector3(0f, 0.05f, 0f), 30, 6f);
+        }
 
         public void BreakShield() => bubbleFlash = 1f;
 
         public void BeginTumble()
         {
+            if (!tumbling) tumbleTime = 0f;
             tumbling = true;
-            tumbleTime = 0f;
         }
 
         /// <summary>Back to standing, with no trail drawn across a teleport.</summary>
@@ -191,15 +144,18 @@ namespace GravityDebt.Board
             pose = default;
             pose.PushCycle = -1f;
             pose.Facing = 1;
-            squash = 0f;
-            sincePop = sinceCatch = sinceDash = 10f;
+            squash = sink = steer = leanNow = leanSpeed = gripFront = gripRear = 0f;
+            sincePop = sinceCatch = sinceDash = sinceLand = 10f;
             boardLean = Quaternion.identity;
             board.Straighten();
             whole.localPosition = boardPivot.localPosition = Vector3.zero;
             whole.localRotation = boardPivot.localRotation = Quaternion.identity;
+            figure.ResetCloth();
             trail.Clear();
             exhaust.Clear();
             spray.Clear();
+            dust.Clear();
+            sparks.Clear();
         }
 
         // ---- Every frame ---------------------------------------------------------------------------------------------
@@ -212,292 +168,145 @@ namespace GravityDebt.Board
             sinceCatch += dt;
             sinceDash += dt;
             sinceSlam += dt;
-            squash = Mathf.MoveTowards(squash * Mathf.Exp(-7f * dt), 0f, 0.15f * dt);
-            board.Animate(pose.Speed, pose.Gliding && !tumbling, dt);
+            sinceLand += dt;
+            idle += dt;
+            // Held for a moment at the bottom, then let go.
+            squash = Mathf.MoveTowards(squash * Mathf.Exp((sinceLand < 0.07f ? -1f : -6.5f) * dt), 0f, 0.15f * dt);
+            steer = Mathf.Lerp(steer, pose.Steer, 1f - Mathf.Exp(-9f * dt));
+            board.Animate(pose.Speed, pose.Gliding && !tumbling, pose.Boosting && !tumbling, dt);
             MoveEffects(dt);
             if (tumbling) Tumble(dt); else Ride(dt);
         }
 
-        void MoveEffects(float dt)
-        {
-            bool boosting = pose.Boosting && !tumbling;
-            trail.emitting = !tumbling && (boosting || pose.Gliding || sinceDash < 0.35f);
-            ParticleSystem.EmissionModule emission = exhaust.emission;
-            emission.rateOverTime = boosting ? 90f : 0f;
+        // ---- Falling -------------------------------------------------------------------------------------------------
 
-            float carve = pose.Sliding ? 1f : Mathf.Abs(pose.Steer);
-            float speed = Mathf.Abs(pose.Speed);
-            emission = spray.emission;
-            emission.rateOverTime = kind != RideKind.Street && pose.Grounded && !tumbling && speed > 2f
-                ? Mathf.Min(speed * (2f + 9f * carve) + squash * 80f, 160f) : 0f;
-            float side = pose.Steer >= 0f ? 1f : -1f;
-            spray.transform.localPosition = new Vector3(side * 0.12f, 0.04f, -0.3f * pose.Facing);
-            // Thrown up and out from the edge that is not cutting in.
-            spray.transform.localRotation = Quaternion.LookRotation(new Vector3(-side * (0.3f + carve), 0.7f, -0.8f * pose.Facing));
-
-            bubbleFlash = Mathf.MoveTowards(bubbleFlash, 0f, dt * 2.5f);
-            bool showBubble = !tumbling && pose.Shielded || bubbleFlash > 0f;
-            if (bubble.gameObject.activeSelf != showBubble) bubble.gameObject.SetActive(showBubble);
-            if (showBubble)
-            {
-                bubble.localScale = Vector3.one * (1.05f + 0.6f * bubbleFlash);
-                bubble.localRotation = Quaternion.Euler(0f, Time.time * 25f, 0f);
-                bubbleColor.color = new Color(0.5f, 0.85f, 1f, bubbleFlash > 0f ? 0.5f * bubbleFlash : 0.13f);
-            }
-            bool showRing = sinceSlam < 0.35f;
-            if (ring.gameObject.activeSelf != showRing) ring.gameObject.SetActive(showRing);
-            if (showRing)
-            {
-                float t = sinceSlam / 0.35f;
-                ring.localScale = new Vector3(slamRadius * Mathf.Sqrt(t), 1f, slamRadius * Mathf.Sqrt(t));
-                ringColor.color = new Color(1f, 0.85f, 0.5f, 0.7f * (1f - t));
-            }
-        }
-
+        /// <summary>Over the front in one loose somersault, a flat landing, a bounce, and one leg that comes down late.</summary>
         void Tumble(float dt)
         {
+            float before = tumbleTime;
             tumbleTime += dt;
-            // Spins fast, then comes to rest lying down.
-            float roll = 1f - Mathf.Exp(-3f * tumbleTime), t = tumbleTime;
+            float t = tumbleTime, face = pose.Facing < 0 ? -1f : 1f;
             whole.localPosition = Vector3.zero;
             whole.localRotation = Quaternion.identity;
-            boardPivot.localRotation = Quaternion.Euler(0f, 200f * roll, 540f * roll);
-            boardPivot.localPosition = new Vector3(1.1f * roll, 0.5f * Mathf.Sin(Mathf.Clamp01(t * 1.6f) * Mathf.PI) + 0.12f * roll, 0.5f * roll);
 
-            float flail = Mathf.Exp(-1.8f * t);
+            // The board has its own plans.
+            float gone = 1f - Mathf.Exp(-2.6f * t), hop = Mathf.Abs(Mathf.Sin(Mathf.Min(t * 3.4f, Mathf.PI * 2f))) * Mathf.Exp(-1.8f * t);
+            float boardRoll = Mathf.Min(t / 0.9f, 1f);
+            boardPivot.localRotation = Quaternion.Euler(0f, 230f * gone, 0f) * Quaternion.Euler(0f, 0f, 540f * (1f - (1f - boardRoll) * (1f - boardRoll)));
+            boardPivot.localPosition = new Vector3(1.15f * gone, 0.75f * hop + board.DeckTop * boardRoll, (-0.5f * gone) * face);
+
+            const float fall = 0.58f;
+            float drop = Mathf.Clamp01(t / fall), after = Mathf.Max(0f, t - fall);
+            float bounce = after > 0f && after < 0.3f ? Mathf.Sin(after / 0.3f * Mathf.PI) * 0.17f : 0f;
+            float spin = 450f * Mathf.SmoothStep(0f, 1f, drop * 0.85f + 0.15f * drop * drop) + 7f * bounce / 0.17f;
+            float height = Mathf.Lerp(0.62f, 0.19f, drop * drop) + 0.55f * Mathf.Sin(drop * Mathf.PI) + bounce;
+            if (before < fall && t >= fall) Thud(face, 16);
+            if (before < fall + 0.3f && t >= fall + 0.3f) Thud(face, 8);
+
+            float loose = Mathf.Exp(-3.2f * after);     // limbs keep flapping a little after the landing
+            float w1 = Mathf.Sin(t * 15f) * loose, w2 = Mathf.Sin(t * 12f + 1.7f) * loose, w3 = Mathf.Sin(t * 18f + 0.6f) * loose;
+            float late = after > 0f ? Mathf.Exp(-4.5f * after) : drop;       // bent legs flop down last
+            float twitch = after > 0.55f ? Mathf.Max(0f, Mathf.Sin((after - 0.55f) * 15f)) * 0.09f : 0f;
+            // Seen as if standing: chest toward the way ahead, feet below. The spin then lays it on its face.
             var p = new FigurePose
             {
-                HipHeight = 0.62f, Bend = 35f + 20f * Mathf.Sin(t * 9f) * flail, Twist = 25f * Mathf.Sin(t * 7f) * flail,
-                FootFront = new Vector3(0.12f + 0.2f * Mathf.Sin(t * 13f) * flail, 0.1f, 0.28f),
-                FootRear = new Vector3(0.05f - 0.25f * Mathf.Sin(t * 11f) * flail, 0.06f, -0.3f),
-                HandFront = new Vector3(0.3f * Mathf.Cos(t * 12f), 1.15f + 0.3f * Mathf.Sin(t * 12f) * flail, 0.6f),
-                HandRear = new Vector3(0.3f * Mathf.Sin(t * 10f), 1.15f + 0.3f * Mathf.Cos(t * 10f) * flail, -0.6f),
-                FootTurn = Quaternion.identity, Lift = flail, Wind = 0.4f * flail
+                HipHeight = 0f, HipTwist = 72f * face, Twist = (80f + 14f * w1) * face, Look = (80f + 26f * w2) * face, Nod = -22f + 14f * w3,
+                Tilt = (-12f + 50f * Mathf.Sin(drop * Mathf.PI) + 8f * w1) * face, Splay = 0.9f, Loose = true,
+                FootFront = new Vector3(-0.24f + 0.1f * w2, -0.62f + 0.34f * late + 0.12f * w1, (-0.42f * late + 0.18f * w3) * face),
+                FootRear = new Vector3(0.24f - 0.08f * w3, -0.66f + 0.2f * late - 0.12f * w2, (-0.2f * late - 0.2f * w1) * face),
+                HandFront = new Vector3(-0.52f + 0.12f * w3, 0.62f + 0.22f * w1, (0.12f + 0.28f * w2) * face),
+                HandRear = new Vector3(0.5f - 0.1f * w1, 0.72f - 0.24f * w2 + twitch, (0.12f - 0.26f * w3) * face)
             };
-            figure.Apply(p, GameSettings.Goofy, dt);
-            figure.Root.localRotation = Quaternion.Euler(0f, 60f * roll, -450f * roll);
-            figure.Root.localPosition = new Vector3(0f, 0.55f * Mathf.Sin(Mathf.Clamp01(t * 2f) * Mathf.PI) + 0.2f * roll, 0f);
+            p.TurnFront = Quaternion.Euler(40f * face * late, -90f * face - 25f, 0f);
+            p.TurnRear = Quaternion.Euler(30f * face * late, -90f * face + 30f, 0f);
+            Quaternion turn = Quaternion.Euler(spin * face, 0f, 0f) * Quaternion.Euler(0f, 0f, 14f * w2 * (1f - drop));
+            figure.Apply(p, GameSettings.Goofy, new Vector3(-0.1f * gone, height, 0.25f * gone * face), turn, dt);
             hasShown = false;
         }
 
+        void Thud(float face, int count) => Puff(new Vector3(0f, 0.08f, 0.45f * face), count, 2.4f);
+
+        // ---- Riding --------------------------------------------------------------------------------------------------
+
         void Ride(float dt)
         {
-            float mirror = GameSettings.Goofy ? -1f : 1f;
-            bool air = pose.Airborne || pose.Gliding;
+            bool goofy = GameSettings.Goofy, air = pose.Airborne || pose.Gliding;
+            float mirror = goofy ? -1f : 1f;
+            for (float left = Mathf.Min(dt, 0.12f); left > 0f; left -= 0.01f)
+                Spring(ref leanNow, ref leanSpeed, -steer * (air ? 6f : 19f) - pose.Balance * 27f, 3.2f, 0.72f, Mathf.Min(left, 0.01f));
             PoseBoard(mirror, air, dt);
 
-            FigurePose p = WantedPose(mirror, air);
-            float quick = 1f - Mathf.Exp(-22f * dt), soft = 1f - Mathf.Exp(-12f * dt);
-            if (!hasShown) { shown = p; hasShown = true; }
-            shown.HipHeight = Mathf.Lerp(shown.HipHeight, p.HipHeight, quick);
-            shown.HipShift = Mathf.Lerp(shown.HipShift, p.HipShift, soft);
-            shown.HipBack = Mathf.Lerp(shown.HipBack, p.HipBack, soft);
-            shown.Bend = Mathf.Lerp(shown.Bend, p.Bend, soft);
-            shown.Twist = Mathf.Lerp(shown.Twist, p.Twist, soft);
-            shown.Look = Mathf.Lerp(shown.Look, p.Look, soft);
-            shown.Tilt = Mathf.Lerp(shown.Tilt, p.Tilt, soft);
-            shown.HandFront = Vector3.Lerp(shown.HandFront, p.HandFront, soft);
-            shown.HandRear = Vector3.Lerp(shown.HandRear, p.HandRear, soft);
-            // Boots do not ease: they are on the board or they are not.
-            shown.FootFront = p.FootFront;
-            shown.FootRear = p.FootRear;
-            shown.FootTurn = p.FootTurn;
-            shown.Wind = p.Wind;
-            shown.Lift = p.Lift;
-            figure.Apply(shown, mirror < 0f, dt);
+            FeetJob newJob = FeetJob.Planted;
+            if (pose.PushCycle >= 0f && kind == RideKind.Street) newJob = (mirror > 0f ? pose.PushLeft : !pose.PushLeft) ? FeetJob.PushFront : FeetJob.PushRear;
+            else if (pose.Flipping && !board.Strapped) newJob = FeetJob.Flicking;
 
-            float lean = -pose.Steer * (air ? 5f : 15f) - pose.Balance * 26f;
-            figure.Root.localPosition = Vector3.zero;
-            figure.Root.localRotation = Quaternion.Slerp(figure.Root.localRotation, Quaternion.Euler(0f, 0f, lean), soft);
+            FigurePose p = WantedPose(mirror, air, newJob);
+            if (!hasShown)
+            {
+                shown = p;
+                motion = default;
+                slipFront = slipRear = Vector3.zero;
+                twistFront = twistRear = Quaternion.identity;
+                job = newJob;
+                hasShown = true;
+            }
+            if (newJob != job)
+            {
+                job = newJob;
+                slipFront = shown.FootFront - p.FootFront;
+                slipRear = shown.FootRear - p.FootRear;
+                twistFront = shown.TurnFront * Quaternion.Inverse(p.TurnFront);
+                twistRear = shown.TurnRear * Quaternion.Inverse(p.TurnRear);
+            }
+            float glide = Mathf.Exp(-(job == FeetJob.Flicking ? 26f : 15f) * dt);
+            slipFront *= glide;
+            slipRear *= glide;
+            twistFront = Quaternion.Slerp(Quaternion.identity, twistFront, glide);
+            twistRear = Quaternion.Slerp(Quaternion.identity, twistRear, glide);
+
+            float quick = air || squash > 0.1f ? 5.2f : 3.6f;
+            for (float left = Mathf.Min(dt, 0.12f); left > 0f; left -= 0.01f)
+            {
+                float step = Mathf.Min(left, 0.01f);
+                Spring(ref shown.HipHeight, ref motion.HipHeight, p.HipHeight, quick, 0.78f, step);
+                Spring(ref shown.HipShift, ref motion.HipShift, p.HipShift, 3.6f, 0.85f, step);
+                Spring(ref shown.HipBack, ref motion.HipBack, p.HipBack, 3.6f, 0.85f, step);
+                Spring(ref shown.HipTwist, ref motion.HipTwist, p.HipTwist, 3.2f, 0.85f, step);
+                Spring(ref shown.Bend, ref motion.Bend, p.Bend, 3.6f, 0.75f, step);
+                Spring(ref shown.Twist, ref motion.Twist, p.Twist, 3f, 0.72f, step);
+                Spring(ref shown.Look, ref motion.Look, p.Look, 3.4f, 0.9f, step);
+                Spring(ref shown.Nod, ref motion.Nod, p.Nod, 3f, 0.75f, step);
+                Spring(ref shown.Tilt, ref motion.Tilt, p.Tilt, 3.4f, 0.75f, step);
+                Spring(ref shown.Splay, ref motion.Splay, p.Splay, 3f, 1f, step);
+                Spring(ref shown.HandFront, ref motion.HandFront, p.HandFront, 3.1f, 0.62f, step);
+                Spring(ref shown.HandRear, ref motion.HandRear, p.HandRear, 2.8f, 0.62f, step);
+            }
+            shown.FootFront = p.FootFront + slipFront;
+            shown.FootRear = p.FootRear + slipRear;
+            shown.TurnFront = twistFront * p.TurnFront;
+            shown.TurnRear = twistRear * p.TurnRear;
+
+            bool frontGrab = pose.Grab == GrabType.Melon || pose.Grab == GrabType.Mute || pose.Grab == GrabType.Nose;
+            gripFront = Mathf.MoveTowards(gripFront, frontGrab ? 1f : 0f, dt * 7f);
+            gripRear = Mathf.MoveTowards(gripRear, pose.Grab != GrabType.None && !frontGrab ? 1f : 0f, dt * 7f);
+            FigurePose drawn = shown;
+            drawn.HandFront = Vector3.Lerp(shown.HandFront, grabFront, Mathf.SmoothStep(0f, 1f, gripFront));
+            drawn.HandRear = Vector3.Lerp(shown.HandRear, grabRear, Mathf.SmoothStep(0f, 1f, gripRear));
+            figure.Apply(drawn, goofy, Vector3.zero, Quaternion.Euler(0f, 0f, leanNow), dt);
         }
 
-        void PoseBoard(float mirror, bool air, float dt)
+        static void Spring(ref float x, ref float v, float goal, float hertz, float damping, float step)
         {
-            // Tail (or nose) smacks down, the other end comes up, and the deck levels out as the feet drag it up.
-            float snap = air && sincePop < 0.24f ? Mathf.Sin(Mathf.Pow(sincePop / 0.24f, 0.6f) * Mathf.PI) : 0f;
-            float pitch = (nolliePop ? 34f : -34f) * snap;
-            float roll = -pose.Steer * (air ? 3f : 12f), yaw = 0f, lift = 0f;
-            if (pose.Manual != 0) pitch = pose.Manual * 15f + pose.ManualBalance * 9f;
-            if (pose.Grinding)
-            {
-                switch (pose.Grind)
-                {
-                    case GrindType.Nosegrind: pitch = 15f; break;
-                    case GrindType.Crooked: pitch = 14f; roll = 9f; break;
-                    case GrindType.FiveO: pitch = -15f; break;
-                    case GrindType.Smith: pitch = 11f; roll = -13f; break;
-                    case GrindType.Feeble: pitch = 9f; roll = 13f; break;
-                    case GrindType.Noseslide: pitch = 9f; break;
-                    case GrindType.Tailslide: pitch = -9f; break;
-                    default: roll = 0f; break;
-                }
-            }
-            if (sinceCatch < 0.12f) lift = 0.035f * Mathf.Sin(sinceCatch / 0.12f * Mathf.PI);
-
-            Quaternion goal = Quaternion.Euler(pitch, yaw, roll);
-            boardLean = snap > 0f || pose.Flipping ? goal : Quaternion.Slerp(boardLean, goal, 1f - Mathf.Exp(-24f * dt));
-
-            Quaternion turn = Quaternion.identity;
-            if (pose.Flipping)
-            {
-                Vector3 total = TrickNamer.FlipRotation(pose.Flip) * pose.FlipProgress;
-                turn = Quaternion.Euler(0f, total.y * mirror, 0f) * Quaternion.Euler(total.z, 0f, 0f) * Quaternion.Euler(0f, 0f, total.x * mirror);
-            }
-            if (board.Strapped)
-            {
-                // Bound feet: the rider goes round with the board.
-                var middle = new Vector3(0f, WholeTurnHeight, 0f);
-                whole.localRotation = turn;
-                whole.localPosition = middle - turn * middle;
-                turn = Quaternion.identity;
-            }
-            else
-            {
-                whole.localRotation = Quaternion.identity;
-                whole.localPosition = Vector3.zero;
-            }
-
-            // Lean about the wheels still on the ground, flip about the deck's middle.
-            float end = pitch < 0f ? -0.25f : 0.25f;
-            var foot = new Vector3(0f, 0f, Mathf.Abs(pitch) > 1f && !air ? end : 0f);
-            Vector3 position = foot - boardLean * foot;
-            var center = new Vector3(0f, board.DeckTop, 0f);
-            Quaternion all = boardLean * turn;
-            if (turn != Quaternion.identity) position = center - all * center;
-            boardPivot.localRotation = all;
-            boardPivot.localPosition = position + Vector3.up * lift;
+            float w = hertz * Mathf.PI * 2f;
+            v = (v + (goal - x) * w * w * step) / (1f + 2f * damping * w * step + w * w * step * step);
+            x += v * step;
         }
 
-        Vector3 OnBoard(float z)
+        static void Spring(ref Vector3 x, ref Vector3 v, Vector3 goal, float hertz, float damping, float step)
         {
-            var spot = new Vector3(0f, board.DeckTop, z);
-            return boardPivot.localPosition + boardLean * spot;
-        }
-
-        FigurePose WantedPose(float mirror, bool air)
-        {
-            float speed = Mathf.Abs(pose.Speed);
-            bool freeFeet = pose.Flipping && !board.Strapped;
-            bool rising = pose.VerticalSpeed > 0f;
-            float crouch = Mathf.Max(pose.Crouch, squash * 0.95f);
-            if (air) crouch = Mathf.Max(crouch, freeFeet ? 0.85f : rising ? 0.7f : 0.4f);
-            if (pose.Boosting) crouch = Mathf.Max(crouch, 0.55f);
-            if (pose.Grinding || pose.Manual != 0 || pose.Sliding) crouch = Mathf.Max(crouch, 0.45f);
-            if (!air) crouch = Mathf.Max(crouch, 0.16f + 0.14f * Mathf.Clamp01(speed / 14f) + 0.18f * Mathf.Abs(pose.Steer));
-
-            // Springing off the tail stretches the legs for an instant before the knees come up.
-            float spring = air && sincePop < 0.07f ? 1f - sincePop / 0.07f : 0f;
-            crouch = Mathf.Lerp(crouch, 0f, spring);
-
-            var p = new FigurePose
-            {
-                HipHeight = Mathf.Lerp(0.9f, 0.46f, crouch) + (air ? 0.06f : 0f),
-                HipBack = -0.02f - 0.13f * crouch,
-                Bend = 8f + 42f * crouch,
-                Look = 78f * pose.Facing,
-                Twist = 24f * pose.Facing + pose.Steer * 14f * mirror,
-                FootFront = OnBoard(FootSpread),
-                FootRear = OnBoard(-FootSpread),
-                FootTurn = boardLean,
-                Wind = Mathf.Clamp(pose.Speed / 14f, -1f, 1f),
-                Lift = air ? Mathf.Clamp(-pose.VerticalSpeed / 7f, -0.4f, 1f) : 0f
-            };
-            if (mirror < 0f)
-            {
-                // The figure is mirrored left to right, so undo that for the board's sideways lean.
-                p.FootTurn = new Quaternion(boardLean.x, -boardLean.y, -boardLean.z, boardLean.w);
-                p.FootFront.x = -p.FootFront.x;
-                p.FootRear.x = -p.FootRear.x;
-            }
-
-            // Arms: loose at the sides, wider with speed, flung out whenever balance matters.
-            float wide = Mathf.Clamp01(0.25f + speed / 22f + crouch * 0.5f);
-            if (air || pose.Grinding || pose.Manual != 0 || pose.Gliding) wide = 1f;
-            float shoulderY = p.HipHeight + 0.42f;
-            p.HandFront = new Vector3(0.16f - 0.08f * wide, shoulderY - Mathf.Lerp(0.42f, 0.02f, wide), Mathf.Lerp(0.34f, 0.68f, wide));
-            p.HandRear = new Vector3(0.1f - 0.12f * wide, shoulderY - Mathf.Lerp(0.42f, -0.1f, wide), -Mathf.Lerp(0.34f, 0.66f, wide));
-            float tip = pose.Balance * 0.3f + pose.ManualBalance * 0.2f;
-            p.HandFront.y += tip;
-            p.HandRear.y -= tip;
-            p.HandFront.y -= 0.25f * squash;
-            p.HandRear.y += 0.2f * squash;
-
-            if (freeFeet)
-            {
-                // Knees to the chest, boots out of the way, then down hard on the deck at the end of the flip.
-                float tuck = 0.23f * Mathf.Sin(Mathf.Clamp01(pose.FlipProgress * 0.8f + 0.2f) * Mathf.PI);
-                float kick = Mathf.Max(0f, 1f - pose.FlipProgress * 3f) * Mathf.Sign(TrickNamer.FlipRotation(pose.Flip).x);
-                p.FootFront = new Vector3(-0.16f * kick, board.DeckTop + tuck, FootSpread + 0.07f * Mathf.Abs(kick));
-                p.FootRear = new Vector3(0f, board.DeckTop + tuck * 0.85f, -FootSpread);
-                p.FootTurn = Quaternion.identity;
-                p.HipHeight += tuck * 0.55f;
-            }
-
-            if (pose.Manual != 0)
-            {
-                p.HipShift = pose.Manual * 0.11f;
-                p.Tilt = -pose.Manual * 9f;
-            }
-            else if (pose.Grinding && (pose.Grind == GrindType.Nosegrind || pose.Grind == GrindType.Crooked || pose.Grind == GrindType.Noseslide))
-                p.HipShift = 0.1f;
-            else if (pose.Grinding && (pose.Grind == GrindType.FiveO || pose.Grind == GrindType.Tailslide)) p.HipShift = -0.1f;
-            else if (sincePop < 0.1f) p.HipShift = nolliePop ? 0.08f : -0.05f;
-
-            if (pose.PushCycle >= 0f) Push(ref p, mirror);
-            if (pose.Grab != GrabType.None) Grab(ref p);
-            return p;
-        }
-
-        void Push(ref FigurePose p, float mirror)
-        {
-            float a = pose.PushCycle * Mathf.PI * 2f;
-            if (kind != RideKind.Street)
-            {
-                // No loose foot on snow or sand: throw the weight forward and hop the board along.
-                float hop = Mathf.Max(0f, Mathf.Sin(a));
-                p.HipShift += 0.16f * Mathf.Cos(a) * pose.Facing;
-                p.HipHeight += 0.1f * hop;
-                boardPivot.localPosition += Vector3.up * (0.07f * hop);
-                p.FootFront.y += 0.07f * hop;
-                p.FootRear.y += 0.07f * hop;
-                p.HandFront.z += 0.12f * Mathf.Cos(a);
-                p.HandRear.z += 0.12f * Mathf.Cos(a);
-                p.HandFront.y -= 0.15f * hop;
-                p.HandRear.y -= 0.15f * hop;
-                return;
-            }
-            // Drives back along the ground for half the cycle, swings forward above it for the other half.
-            var step = new Vector3(0.24f, 0.015f + 0.14f * Mathf.Max(0f, -Mathf.Sin(a)), (0.05f + 0.36f * Mathf.Cos(a)) * pose.Facing);
-            bool frontFoot = mirror > 0f ? pose.PushLeft : !pose.PushLeft;
-            if (frontFoot) { p.FootFront = step; p.HipShift = -0.12f; }
-            else { p.FootRear = step; p.HipShift = 0.12f; }
-            p.HipHeight = Mathf.Min(p.HipHeight, 0.76f);
-            p.HipBack = 0.05f;
-            p.Bend += 16f;
-            p.Twist = 52f * pose.Facing;
-            float swing = 0.3f * Mathf.Cos(a);
-            p.HandFront = new Vector3(0.28f + swing, p.HipHeight + 0.18f, 0.34f);
-            p.HandRear = new Vector3(0.12f - swing, p.HipHeight + 0.18f, -0.36f);
-        }
-
-        void Grab(ref FigurePose p)
-        {
-            float deck = board.DeckTop, end = board.HalfLength * 0.92f;
-            p.HipHeight = 0.5f;
-            p.Bend = 58f;
-            Vector3 free = new Vector3(-0.2f, 1.25f, 0.5f);
-            switch (pose.Grab)
-            {
-                case GrabType.Indy: p.HandRear = new Vector3(0.15f, deck, 0f); p.Tilt = 6f; break;
-                case GrabType.Stalefish: p.HandRear = new Vector3(-0.17f, deck, -0.02f); p.Bend = 40f; p.Twist = -20f; break;
-                case GrabType.Tail: p.HandRear = new Vector3(0.02f, deck + 0.05f, -end); p.HipShift = -0.1f; p.Tilt = -16f; break;
-                case GrabType.Melon: p.HandFront = new Vector3(-0.17f, deck, 0.03f); p.Bend = 42f; p.Twist = 10f; break;
-                case GrabType.Mute: p.HandFront = new Vector3(0.16f, deck, 0.08f); p.Twist = 5f; break;
-                case GrabType.Nose: p.HandFront = new Vector3(0.02f, deck + 0.05f, end); p.HipShift = 0.1f; p.Tilt = 16f; break;
-            }
-            bool front = pose.Grab == GrabType.Melon || pose.Grab == GrabType.Mute || pose.Grab == GrabType.Nose;
-            // The other arm is thrown up high.
-            if (front) p.HandRear = new Vector3(free.x, free.y, -free.z); else p.HandFront = free;
+            float w = hertz * Mathf.PI * 2f;
+            v = (v + (goal - x) * (w * w * step)) / (1f + 2f * damping * w * step + w * w * step * step);
+            x += v * step;
         }
     }
 }
