@@ -69,7 +69,7 @@ namespace GravityDebt.World
         static bool HasGentleStreetGrade(RouteModule module)
         {
             for (float z = 2f; z < module.Length; z += 2f)
-                if (Mathf.Abs(module.HeightAt(z + 1f) - module.HeightAt(z - 1f)) * 0.5f > 0.32f) return false;
+                if (Mathf.Abs(module.HeightAt(z + 1f) - module.HeightAt(z - 1f)) * 0.5f > 0.34f) return false;
             return true;
         }
 
