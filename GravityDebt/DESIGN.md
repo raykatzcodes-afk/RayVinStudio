@@ -18,3 +18,17 @@ upper floors have come loose; tricks pay the debt down, and upgrades take your b
 - `Core` holds contracts. Board, World, Run and UI reference only Core, and `App` wires them together.
 - Everything is built from code at runtime: no hand-made scenes or prefabs yet.
 - Logic that can be pure C# is pure C#, with EditMode tests.
+
+## Second pass
+- **Controls, gamepad:** right stick is the board: down then flick up = ollie, and the angle of the flick picks the trick; up then flick
+  down = nollie versions. Left stick steers on the ground and spins the body in the air. A pushes with the right foot, X with the
+  left, B brakes (with steering: powerslide). LT / RT grab with the left / right hand, stick picks the grab. Slight right
+  stick up or down while rolling = nose manual / manual. RB boost (dash in the air with AirDash), LB glide, Y reset to the last
+  safe spot, Start pause.
+- **Controls, keyboard:** A/D steer and air spin, W push, S brake, Space hold and release pops, arrows pick the flick, C/V grab,
+  Shift boost, F glide, R reset, M sound, Esc pause.
+- **Trick rule:** a trick entered correctly must land. Flip speed adapts to the air time left, so a flip never fails because the pop was small.
+- **Biomes:** 40+ original places in broad natural and fantastic themes, chosen per district, never repeated within a run. Snow turns the
+  board into a snowboard and sand into a sandboard. No names, creatures or art from other games.
+- **Hazards:** enemies to dodge, near misses pay, boosters to ride through. `Hazards` references only Core and fills the Spots in LevelInfo.
+- **Shop:** banked coins buy permanent upgrades and board looks from the main menu.

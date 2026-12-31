@@ -17,6 +17,12 @@ namespace GravityDebt.Core
         /// <summary>Takes effect at once, including the board's look.</summary>
         void ApplyStats(BoardStats stats);
         void Respawn(Vector3 position, Quaternion rotation);
+        /// <summary>Raises speed along direction to at least speed (m/s). Used by boosters; never slows the rider.</summary>
+        void Launch(Vector3 direction, float speed);
+        /// <summary>An enemy touched the rider. False if it was shrugged off (shield, dash, already bailed, just respawned).</summary>
+        bool TakeHit(Vector3 knockback);
+        void SetRideKind(RideKind kind);
+        void SetStyle(BoardStyle style);
     }
 
     public sealed class LevelInfo
@@ -27,7 +33,23 @@ namespace GravityDebt.Core
         /// <summary>Falling below this height counts as a bail.</summary>
         public float KillHeight;
         public string DistrictName;
+        public string BiomeId, BiomeName;
+        public RideKind RideKind;
+        /// <summary>Clear places for enemies and boosters, in world space, chosen by the level.</summary>
+        public List<Spot> EnemySpots = new List<Spot>();
+        public List<Spot> BoosterSpots = new List<Spot>();
         public List<Transform> Checkpoints = new List<Transform>();
+    }
+
+    /// <summary>Street = wheels, Snow = snowboard, Sand = sandboard. Changes the board's look and grip, not its tier.</summary>
+    public enum RideKind { Street, Snow, Sand }
+
+    public struct Spot
+    {
+        public Vector3 Position;        // on the surface
+        public Quaternion Rotation;     // forward = direction of travel, up = surface normal
+        public float HalfWidth;         // clear space to each side, metres
+        public float Length;            // clear space along forward, metres
     }
 
     public interface ILevelGenerator
@@ -55,6 +77,11 @@ namespace GravityDebt.Core
         float TimeLeft { get; }
         IReadOnlyList<UpgradeOffer> Offers { get; }
         BoardStats Stats { get; }
+        int TotalScore { get; }
+        int DistrictCount { get; }
+        int ComboChain { get; }
+        float ComboMultiplier { get; }
+        float ComboTimeLeft { get; }
         void StartRun(int seed);
         void ChooseUpgrade(int index);
         void ReturnToMenu();

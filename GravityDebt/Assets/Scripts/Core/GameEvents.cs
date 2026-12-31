@@ -24,6 +24,17 @@ namespace GravityDebt.Core
         public static event Action<Transform> CheckpointReached;
         public static event Action<RunPhase> PhaseChanged;
 
+        /// <summary>Position, and how close it was: 0 a graze, 1 only just near.</summary>
+        public static event Action<Vector3, float> NearMiss;
+        public static event Action<Vector3> EnemyDestroyed;
+        public static event Action<Vector3> BoosterUsed;
+        /// <summary>A heavy clean landing with SlamWave: centre and radius.</summary>
+        public static event Action<Vector3, float> SlamLanded;
+
+        public static void RaiseNearMiss(Vector3 at, float distance) => NearMiss?.Invoke(at, distance);
+        public static void RaiseEnemyDestroyed(Vector3 at) => EnemyDestroyed?.Invoke(at);
+        public static void RaiseBoosterUsed(Vector3 at) => BoosterUsed?.Invoke(at);
+        public static void RaiseSlamLanded(Vector3 at, float radius) => SlamLanded?.Invoke(at, radius);
         public static void RaiseTrickLanded(TrickResult t) => TrickLanded?.Invoke(t);
         public static void RaiseTrickStarted(string name) => TrickStarted?.Invoke(name);
         public static void RaiseBailed() => Bailed?.Invoke();
@@ -37,6 +48,7 @@ namespace GravityDebt.Core
         {
             TrickLanded = null; TrickStarted = null; Bailed = null; ExitReached = null;
             CoinCollected = null; CheckpointReached = null; PhaseChanged = null;
+            NearMiss = null; EnemyDestroyed = null; BoosterUsed = null; SlamLanded = null;
         }
     }
 }
