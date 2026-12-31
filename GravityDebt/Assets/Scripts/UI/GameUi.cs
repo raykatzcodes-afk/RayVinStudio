@@ -11,6 +11,7 @@ namespace GravityDebt.UI
     public sealed class GameUi : MonoBehaviour
     {
         const string TitleTop = "GRAVITY";
+        const float MenuX = 90f, LetterStep = 84f, ButtonWidth = 380f;
 
         /// <summary>True when the pause overlay opens, false when it closes. The listener owns Time.timeScale.</summary>
         public event Action<bool> PauseRequested;
@@ -357,50 +358,50 @@ namespace GravityDebt.UI
 
         void BuildMenu()
         {
-            menu = new UiScreen("Menu", transform, new Color(0.1f, 0.08f, 0.09f, 0.28f), 0.2f);
+            menu = new UiScreen("Menu", transform, Color.clear, 0.2f);
             var topLeft = new Vector2(0, 1);
+            // Only the left is darkened, for the text: the rest of the screen belongs to the skater and the world.
+            Image shade = UiFactory.MakeIcon("Shade", menu.Root, UiFactory.FadeSprite, new Color(0.08f, 0.06f, 0.09f, 0.72f));
+            shade.preserveAspect = false;
+            UiFactory.Stretch(shade.rectTransform);
+            shade.rectTransform.anchorMax = new Vector2(0.5f, 1f);
 
             // The top word has come loose, block by block, and drifts; the bottom one is a slab that stays put.
             for (int i = 0; i < TitleTop.Length; i++)
             {
-                FacetPanel block = UiFactory.MakePanel("Letter" + i, menu.Root, PanelStyle.Block, i % 2 == 0 ? UiFactory.Panel : UiFactory.Raised);
-                UiFactory.Place(block.rectTransform, topLeft, new Vector2(110 + i * 110, -84), new Vector2(104, 132));
-                Text letter = UiFactory.MakeText("Text", block.transform, TitleTop[i].ToString(), 104, UiFactory.Paper,
+                FacetPanel block = UiFactory.MakePanel("Letter" + i, menu.Root, PanelStyle.Block, UiFactory.Parchment);
+                UiFactory.Place(block.rectTransform, topLeft, new Vector2(MenuX + i * LetterStep, -96), new Vector2(78, 100));
+                Text letter = UiFactory.MakeText("Text", block.transform, TitleTop[i].ToString(), 72, UiFactory.Night,
                     TextAnchor.MiddleCenter, FontStyle.Bold);
                 UiFactory.Stretch(letter.rectTransform);
+                // The face sits low on its line; this centres the capitals.
+                letter.rectTransform.anchoredPosition = new Vector2(0, 7);
                 titleLetters[i] = block.rectTransform;
             }
-            FacetPanel slab = UiFactory.MakePanel("Slab", menu.Root, PanelStyle.Stone, UiFactory.Ember);
-            UiFactory.Place(slab.rectTransform, topLeft, new Vector2(110, -244), new Vector2(764, 146));
-            Text debt = UiFactory.MakeText("Debt", slab.transform, "D  E  B  T", 104, UiFactory.Night,
-                TextAnchor.MiddleCenter, FontStyle.Bold);
-            UiFactory.Stretch(debt.rectTransform);
-            Text tagline = UiFactory.Outlined(UiFactory.MakeText("Tagline", menu.Root, "You borrowed the sky. Skate it back.", 32,
-                UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic));
-            UiFactory.Place(tagline.rectTransform, topLeft, new Vector2(116, -406), new Vector2(760, 44));
+            FacetPanel slab = UiFactory.MakePanel("Slab", menu.Root, PanelStyle.Card, UiFactory.Ember);
+            UiFactory.Place(slab.rectTransform, topLeft, new Vector2(MenuX, -214), new Vector2(6 * LetterStep + 78, 104));
+            for (int i = 0; i < 4; i++)
+            {
+                Text letter = UiFactory.MakeText("Letter", slab.transform, "DEBT"[i].ToString(), 84, UiFactory.Night, TextAnchor.MiddleCenter, FontStyle.Bold);
+                UiFactory.Place(letter.rectTransform, new Vector2(0.5f, 0.5f), new Vector2((i - 1.5f) * 128f, 9), new Vector2(128, 104));
+            }
+            Text tagline = UiFactory.Outlined(UiFactory.MakeText("Tagline", menu.Root, "You borrowed the sky. Skate it back.", 24,
+                UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold), 1.5f);
+            UiFactory.Place(tagline.rectTransform, topLeft, new Vector2(MenuX + 2, -334), new Vector2(620, 36));
 
-            float y = -486f;
+            float y = -424f;
             menu.First = AddMenuButton(menu, topLeft, ref y, "START RUN", _ => StartRun());
             if (shop != null)
             {
                 Button shopButton = AddMenuButton(menu, topLeft, ref y, "BOARD SHOP", b => OpenPage(shopPage, b));
-                menuCoins = UiFactory.Outlined(UiFactory.MakeText("Coins", shopButton.transform, "", 30, UiFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold));
-                UiFactory.Place(menuCoins.rectTransform, new Vector2(0, 0.5f), new Vector2(480, 0), new Vector2(300, 44));
+                menuCoins = UiFactory.Outlined(UiFactory.MakeText("Coins", shopButton.transform, "", 24, UiFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold), 2f);
+                UiFactory.Place(menuCoins.rectTransform, new Vector2(0, 0.5f), new Vector2(ButtonWidth + 22f, 0), new Vector2(240, 40));
             }
             AddMenuButton(menu, topLeft, ref y, "TRICK GUIDE", b => OpenPage(guide, b));
             AddMenuButton(menu, topLeft, ref y, "SETTINGS", b => OpenPage(settings, b));
             AddMenuButton(menu, topLeft, ref y, "QUIT", _ => Quit());
 
-            records = new RecordsPanel(menu.Root, new Vector2(-70, -44), new Vector2(860, 160));
-            FacetPanel panel = UiFactory.MakePanel("Controls", menu.Root, PanelStyle.Plank, UiFactory.Panel);
-            UiFactory.Place(panel.rectTransform, new Vector2(1, 1), new Vector2(-70, -224), new Vector2(860, 780));
-            Text heading = UiFactory.MakeText("Heading", panel.transform, "CONTROLS", 38, UiFactory.Gold,
-                TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
-            UiFactory.Place(heading.rectTransform, topLeft, new Vector2(44, -28), new Vector2(400, 46));
-            ControlsList.Build(panel.transform, new Vector2(44, -84), 780f, 24, UiFactory.Muted, UiFactory.Paper);
-            Text note = UiFactory.MakeText("Note", panel.transform, "Boost and glide come with later boards.", 24,
-                UiFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiFactory.Place(note.rectTransform, new Vector2(0, 0), new Vector2(44, 26), new Vector2(700, 34));
+            records = new RecordsPanel(menu.Root);
         }
 
         /// <summary>Adds one of a column of buttons and moves y down for the next.</summary>
@@ -408,8 +409,8 @@ namespace GravityDebt.UI
         {
             Button button = null;
             button = UiFactory.MakeButton(label, screen.Root, label, () => { UiSignals.Raise(UiSound.Confirm); pressed(button); });
-            UiFactory.Place((RectTransform)button.transform, anchor, new Vector2(anchor.x > 0f ? 0f : 110f, y), new Vector2(460, 84));
-            y -= 98f;
+            UiFactory.Place((RectTransform)button.transform, anchor, new Vector2(anchor.x > 0f ? 0f : MenuX, y), new Vector2(ButtonWidth, 66));
+            y -= 78f;
             return button;
         }
 
@@ -419,8 +420,8 @@ namespace GravityDebt.UI
             for (int i = 0; i < titleLetters.Length; i++)
             {
                 float lift = Mathf.Sin(now * 0.9f + i * 1.7f);
-                titleLetters[i].anchoredPosition = new Vector2(110 + i * 110, -78 + lift * 11f);
-                titleLetters[i].localEulerAngles = new Vector3(0, 0, Mathf.Sin(now * 0.6f + i * 2.3f) * 4f);
+                titleLetters[i].anchoredPosition = new Vector2(MenuX + i * LetterStep, -90 + lift * 8f);
+                titleLetters[i].localEulerAngles = new Vector3(0, 0, Mathf.Sin(now * 0.6f + i * 2.3f) * 3f);
             }
         }
 
@@ -428,9 +429,9 @@ namespace GravityDebt.UI
         {
             pause = new UiScreen("Pause", transform, UiFactory.Backdrop, 0.05f);
             var centre = new Vector2(0.5f, 0.5f);
-            Text title = UiFactory.Outlined(UiFactory.MakeText("Title", pause.Root, "PAUSED", 96, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 4f);
-            UiFactory.Place(title.rectTransform, centre, new Vector2(0, 270), new Vector2(900, 110));
-            float y = 130f;
+            Text title = UiFactory.Outlined(UiFactory.MakeText("Title", pause.Root, "PAUSED", UiFactory.Title, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold), 3f);
+            UiFactory.Place(title.rectTransform, centre, new Vector2(0, 210), new Vector2(900, 90));
+            float y = 104f;
             pause.First = AddMenuButton(pause, centre, ref y, "RESUME", _ => SetPaused(false));
             AddMenuButton(pause, centre, ref y, "TRICK GUIDE", b => OpenPage(guide, b));
             AddMenuButton(pause, centre, ref y, "SETTINGS", b => OpenPage(settings, b));

@@ -24,20 +24,20 @@ namespace GravityDebt.UI
         {
             Screen = new UiScreen("Guide", parent, UiFactory.Backdrop, 0.1f);
             var topLeft = new Vector2(0, 1);
-            FacetPanel panel = UiFactory.MakePanel("Panel", Screen.Root, PanelStyle.Plank, UiFactory.Panel);
+            FacetPanel panel = UiFactory.MakePanel("Panel", Screen.Root, PanelStyle.Slab, UiFactory.Slab);
             UiFactory.Place(panel.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(Width, 960));
-            Text title = UiFactory.MakeText("Title", panel.transform, "TRICK GUIDE", 58, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
+            Text title = UiFactory.MakeText("Title", panel.transform, "TRICK GUIDE", UiFactory.Heading, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(title.rectTransform, topLeft, new Vector2(44, -26), new Vector2(620, 70));
 
-            FacetPanel sheet = UiFactory.MakePanel("Sheet", panel.transform, PanelStyle.Parchment, UiFactory.Parchment);
-            UiFactory.Place(sheet.rectTransform, topLeft, new Vector2(36, -116), new Vector2(Width - 72, 730));
+            RectTransform sheet = UiFactory.NewRect("Sheet", panel.transform);
+            UiFactory.Place(sheet, topLeft, new Vector2(36, -120), new Vector2(Width - 72, 726));
 
-            RectTransform list = UiFactory.NewRect("Tricks", sheet.transform);
+            RectTransform list = UiFactory.NewRect("Tricks", sheet);
             UiFactory.Stretch(list);
             tricks = list.gameObject;
-            AddRow(list, -24, "TRICK", "GAMEPAD", "KEYBOARD", 24, null);
-            for (int i = 0; i < RowsPerPage; i++) AddRow(list, -72 - i * 58, "", "", "", 26, i);
-            controls = ControlsList.Build(sheet.transform, new Vector2(40, -24), 1080f, 27, UiFactory.ParchmentInk, UiFactory.Night);
+            AddRow(list, -24, "TRICK", "GAMEPAD", "KEYBOARD", UiFactory.Small, null);
+            for (int i = 0; i < RowsPerPage; i++) AddRow(list, -72 - i * 58, "", "", "", UiFactory.Body, i);
+            controls = ControlsList.Build(sheet, new Vector2(40, -24), 1080f, 24, UiFactory.Muted, UiFactory.Paper);
 
             back = UiFactory.MakeButton("Back", panel.transform, "BACK", () => goBack());
             UiFactory.Place((RectTransform)back.transform, topLeft, new Vector2(40, -864), new Vector2(340, 70));
@@ -58,7 +58,7 @@ namespace GravityDebt.UI
             Transform host = parent;
             if (index.HasValue)
             {
-                Image stripe = UiFactory.MakeFlat("Row", parent, new Color(0.45f, 0.3f, 0.15f, index.Value % 2 == 0 ? 0.12f : 0f));
+                Image stripe = UiFactory.MakeFlat("Row", parent, new Color(1f, 1f, 1f, index.Value % 2 == 0 ? 0.055f : 0f));
                 UiFactory.Place(stripe.rectTransform, new Vector2(0, 1), new Vector2(24, y), new Vector2(Width - 120, 54));
                 stripes[index.Value] = stripe.gameObject;
                 host = stripe.transform;
@@ -67,11 +67,11 @@ namespace GravityDebt.UI
             string[] words = { trick, gamepad, keyboard };
             for (int c = 0; c < 3; c++)
             {
-                Text cell = UiFactory.MakeText("Cell", host, words[c], size, c == 0 && index.HasValue ? UiFactory.Night : UiFactory.ParchmentInk,
+                Text cell = UiFactory.MakeText("Cell", host, words[c], size, !index.HasValue ? UiFactory.Muted : c == 0 ? UiFactory.Gold : UiFactory.Paper,
                     TextAnchor.MiddleLeft, c == 0 || !index.HasValue ? FontStyle.Bold : FontStyle.Normal);
                 UiFactory.Place(cell.rectTransform, new Vector2(0, 1), index.HasValue ? new Vector2(x[c], -2) : new Vector2(x[c] + 24, y),
                     new Vector2(width[c], index.HasValue ? 50 : 40));
-                UiFactory.Fit(cell, 14);
+                UiFactory.Fit(cell, UiFactory.Small);
                 if (index.HasValue) cells[index.Value, c] = cell;
             }
         }
@@ -152,7 +152,7 @@ namespace GravityDebt.UI
         static void Column(Transform parent, float x, float width, string lines, int size, Color color)
         {
             Text column = UiFactory.MakeText("Column", parent, lines, size, color, TextAnchor.UpperLeft, FontStyle.Bold);
-            column.lineSpacing = 1.5f;
+            column.lineSpacing = 1.32f;
             UiFactory.Place(column.rectTransform, new Vector2(0, 1), new Vector2(x, 0), new Vector2(width, 680));
         }
     }

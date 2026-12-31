@@ -43,14 +43,13 @@ namespace GravityDebt.UI
             this.chosen = chosen;
             Screen = new UiScreen("UpgradeScreen", parent, UiFactory.Backdrop, 0.6f);
 
-            Text heading = UiFactory.Outlined(UiFactory.MakeText("Heading", Screen.Root, "PICK ONE", 88, UiFactory.Paper,
-                TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 4f);
-            UiFactory.Place(heading.rectTransform, new Vector2(0.5f, 1f), new Vector2(0, -56), new Vector2(1400, 100));
-            heading.rectTransform.localEulerAngles = new Vector3(0, 0, 1.5f);
-            Text sub = UiFactory.Outlined(UiFactory.MakeText("Sub", Screen.Root, "The gate lets you carry one thing through.", 30,
+            Text heading = UiFactory.Outlined(UiFactory.MakeText("Heading", Screen.Root, "PICK ONE", UiFactory.Title, UiFactory.Paper,
+                TextAnchor.MiddleCenter, FontStyle.Bold), 3f);
+            UiFactory.Place(heading.rectTransform, new Vector2(0.5f, 1f), new Vector2(0, -74), new Vector2(1400, 84));
+            Text sub = UiFactory.Outlined(UiFactory.MakeText("Sub", Screen.Root, "The gate lets you carry one thing through.", 24,
                 UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold));
             UiFactory.Place(sub.rectTransform, new Vector2(0.5f, 1f), new Vector2(0, -164), new Vector2(1400, 40));
-            Text hint = UiFactory.Outlined(UiFactory.MakeText("Hint", Screen.Root, "Left / Right to compare     A or Enter to take it", 26,
+            Text hint = UiFactory.Outlined(UiFactory.MakeText("Hint", Screen.Root, "Left / Right to compare     A or Enter to take it", UiFactory.Body,
                 UiFactory.Paper));
             UiFactory.Place(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0, 44), new Vector2(1400, 40));
 
@@ -66,26 +65,26 @@ namespace GravityDebt.UI
             card.Rim = UiFactory.MakePanel("Rim", card.Holder, PanelStyle.Block, Color.white);
             UiFactory.Stretch(card.Rim.rectTransform);
             Transform root = card.Rim.transform;
-            card.Inner = UiFactory.MakePanel("Inner", root, PanelStyle.Parchment, UiFactory.Parchment);
-            UiFactory.Stretch(card.Inner.rectTransform, 13f);
+            card.Inner = UiFactory.MakePanel("Inner", root, PanelStyle.Card, UiFactory.Parchment);
+            UiFactory.Stretch(card.Inner.rectTransform, 9f);
 
             card.Badge = UiFactory.MakePanel("Badge", root, PanelStyle.Block, Color.white);
             UiFactory.Place(card.Badge.rectTransform, top, new Vector2(0, -36), new Vector2(136, 136));
             card.Icon = UiFactory.MakeIcon("Icon", card.Badge.transform, null, UiFactory.Night);
             UiFactory.Stretch(card.Icon.rectTransform, 22f);
 
-            card.Family = UiFactory.MakeText("Family", root, "", 22, UiFactory.ParchmentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
+            card.Family = UiFactory.MakeText("Family", root, "", UiFactory.Small, UiFactory.ParchmentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
             UiFactory.Place(card.Family.rectTransform, top, new Vector2(0, -180), new Vector2(330, 28));
-            card.Title = UiFactory.MakeText("Title", root, "", 40, UiFactory.Night, TextAnchor.MiddleCenter, FontStyle.Bold);
+            card.Title = UiFactory.MakeText("Title", root, "", 36, UiFactory.Night, TextAnchor.MiddleCenter, FontStyle.Bold);
             UiFactory.Place(card.Title.rectTransform, top, new Vector2(0, -210), new Vector2(348, 88));
             UiFactory.Fit(card.Title, 22);
-            card.Effect = UiFactory.MakeText("Effect", root, "", 29, UiFactory.ParchmentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UiFactory.Fit(card.Effect, 17);
+            card.Effect = UiFactory.MakeText("Effect", root, "", 24, UiFactory.ParchmentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UiFactory.Fit(card.Effect, UiFactory.Small);
             card.SetBack = UiFactory.MakePanel("Set", root, PanelStyle.Block, UiFactory.Panel);
             UiFactory.Place(card.SetBack.rectTransform, new Vector2(0.5f, 0f), new Vector2(0, 104), new Vector2(350, 66));
-            card.Set = UiFactory.MakeText("Text", card.SetBack.transform, "", 23, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
+            card.Set = UiFactory.MakeText("Text", card.SetBack.transform, "", 20, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
             UiFactory.Stretch(card.Set.rectTransform, 7f);
-            UiFactory.Fit(card.Set, 13);
+            UiFactory.Fit(card.Set, UiFactory.Small);
 
             for (int i = 0; i < RarityPips; i++)
             {
@@ -93,7 +92,7 @@ namespace GravityDebt.UI
                 UiFactory.Place(card.Pips[i].rectTransform, new Vector2(0.5f, 0f), new Vector2((i - 1.5f) * 34f, 66), new Vector2(26, 26));
                 card.Pips[i].rectTransform.localEulerAngles = new Vector3(0, 0, 45f);
             }
-            card.Rarity = UiFactory.MakeText("Rarity", root, "", 24, UiFactory.Night, TextAnchor.MiddleCenter, FontStyle.Bold);
+            card.Rarity = UiFactory.MakeText("Rarity", root, "", UiFactory.Small, UiFactory.Night, TextAnchor.MiddleCenter, FontStyle.Bold);
             UiFactory.Place(card.Rarity.rectTransform, new Vector2(0.5f, 0f), new Vector2(0, 26), new Vector2(330, 32));
             card.Banner = UiFactory.MakePanel("Banner", root, PanelStyle.Block, UiFactory.Ember);
             UiFactory.Place(card.Banner.rectTransform, new Vector2(0.5f, 0f), new Vector2(0, 34), new Vector2(330, 66));

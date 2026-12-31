@@ -65,6 +65,7 @@ namespace GravityDebt.UI
         void Apply()
         {
             if (background != null) background.color = hasFocus ? focused : normal;
+            if (background is FacetPanel panel) panel.Rim = hasFocus ? UiFactory.Gold : Color.clear;
             if (label != null) label.color = hasFocus ? labelFocused : labelNormal;
         }
     }

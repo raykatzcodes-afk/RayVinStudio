@@ -8,7 +8,7 @@ namespace GravityDebt.UI
     internal enum UiIcon
     {
         Board, Rocket, Hover, Glide, Speed, Turn, Spin, Pop, DoublePop, Dash, Shield, Magnet, Slam, Rail, Heart, Fuel,
-        Wall, Parachute, Bounce, Link, Star, Coin, Clock, Tick
+        Wall, Parachute, Bounce, Link, Star, Coin, Clock, Tick, HeartFull
     }
 
     /// <summary>White symbols made from straight, chunky strokes the first time each is needed. Tint with Image.color.</summary>
@@ -160,6 +160,7 @@ namespace GravityDebt.UI
                 case UiIcon.Link: return pen.Arc(w, -0.33f, 0f, 0.42f, 0f, 360f, 6).Arc(w, 0.33f, 0f, 0.42f, 0f, 360f, 6);
                 case UiIcon.Star: return pen.Line(w, 0f, 0.82f, 0.2f, 0.26f, 0.8f, 0.24f, 0.33f, -0.12f, 0.5f, -0.7f, 0f, -0.36f, -0.5f, -0.7f, -0.33f, -0.12f, -0.8f, 0.24f, -0.2f, 0.26f, 0f, 0.82f);
                 case UiIcon.Tick: return pen.Line(0.17f, -0.65f, 0f, -0.2f, -0.5f, 0.68f, 0.55f);
+                case UiIcon.HeartFull: return pen.Line(0.34f, 0f, -0.4f, -0.4f, 0.12f, -0.42f, 0.3f, -0.3f, 0.34f, 0f, 0f, 0.3f, 0.34f, 0.42f, 0.3f, 0.4f, 0.12f, 0f, -0.4f);
                 case UiIcon.Clock: return pen.Arc(w, 0f, 0f, 0.76f, 22.5f, 382.5f, 8).Line(w, 0f, 0.42f, 0f, 0f, 0.3f, -0.18f);
                 default: return pen.Arc(0.12f, 0f, 0f, 0.72f, 22.5f, 382.5f, 8).Line(0.12f, 0f, 0.28f, 0f, -0.28f);
             }

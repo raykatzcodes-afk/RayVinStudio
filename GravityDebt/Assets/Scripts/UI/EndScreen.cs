@@ -21,17 +21,17 @@ namespace GravityDebt.UI
 
         public EndScreen(Transform parent, Action newRun, Action toMenu)
         {
-            Screen = new UiScreen("End", parent, new Color(0.1f, 0.08f, 0.09f, 0.72f), 0.6f);
+            Screen = new UiScreen("End", parent, UiFactory.Backdrop, 0.6f);
             Transform root = Screen.Root;
             var top = new Vector2(0.5f, 1f);
             var topLeft = new Vector2(0, 1);
             var topRight = new Vector2(1, 1);
-            title = UiFactory.Outlined(UiFactory.MakeText("Title", root, "", 96, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 4f);
+            title = UiFactory.Outlined(UiFactory.MakeText("Title", root, "", 76, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 4f);
             UiFactory.Place(title.rectTransform, top, new Vector2(0, -44), new Vector2(1500, 112));
             sub = UiFactory.Outlined(UiFactory.MakeText("Sub", root, "", 30, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold), 2f);
             UiFactory.Place(sub.rectTransform, top, new Vector2(0, -158), new Vector2(1500, 40));
 
-            FacetPanel stats = UiFactory.MakePanel("Stats", root, PanelStyle.Parchment, UiFactory.Parchment);
+            FacetPanel stats = UiFactory.MakePanel("Stats", root, PanelStyle.Slab, UiFactory.Slab);
             UiFactory.Place(stats.rectTransform, top, new Vector2(-452, -218), new Vector2(860, 690));
             Heading(stats.transform, "THIS RUN", 340f);
             Heading(stats.transform, "ALL TIME", 520f);
@@ -39,22 +39,22 @@ namespace GravityDebt.UI
             for (int i = 0; i < Rows; i++)
             {
                 float y = -58f - i * 52f;
-                Text label = UiFactory.MakeText("Label", stats.transform, labels[i], 28, UiFactory.ParchmentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
+                Text label = UiFactory.MakeText("Label", stats.transform, labels[i], 28, UiFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
                 UiFactory.Place(label.rectTransform, topLeft, new Vector2(34, y), new Vector2(300, 44));
                 now[i] = Value(stats.transform, new Vector2(340, y));
                 ever[i] = Value(stats.transform, new Vector2(520, y));
                 marks[i] = Mark(stats.transform, new Vector2(-30, y - 4f));
             }
-            Text runLabel = UiFactory.MakeText("Label", stats.transform, "BEST TRICK THIS RUN", 20, UiFactory.ParchmentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
+            Text runLabel = UiFactory.MakeText("Label", stats.transform, "BEST TRICK THIS RUN", 20, UiFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(runLabel.rectTransform, topLeft, new Vector2(34, -284), new Vector2(500, 28));
             marks[Rows] = Mark(stats.transform, new Vector2(-30, -282));
             runTrick = new TrickLine(stats.transform, new Vector2(34, -312), 790f);
-            Text everLabel = UiFactory.MakeText("Label", stats.transform, "BEST TRICK OF ALL TIME", 20, UiFactory.ParchmentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
+            Text everLabel = UiFactory.MakeText("Label", stats.transform, "BEST TRICK OF ALL TIME", 20, UiFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(everLabel.rectTransform, topLeft, new Vector2(34, -450), new Vector2(500, 28));
             everTrick = new TrickLine(stats.transform, new Vector2(34, -478), 790f);
-            facts = UiFactory.MakeText("Facts", stats.transform, "", 26, UiFactory.ParchmentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
+            facts = UiFactory.MakeText("Facts", stats.transform, "", 26, UiFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(facts.rectTransform, topLeft, new Vector2(34, -626), new Vector2(790, 40));
-            UiFactory.Fit(facts, 16);
+            UiFactory.Fit(facts, UiFactory.Small);
 
             line = LineList.Make(root);
             UiFactory.Place((RectTransform)line.transform, top, new Vector2(452, -218), new Vector2(860, 690));
@@ -71,22 +71,22 @@ namespace GravityDebt.UI
 
         static void Heading(Transform parent, string words, float x)
         {
-            Text text = UiFactory.MakeText("Heading", parent, words, 20, UiFactory.ParchmentInk, TextAnchor.MiddleRight, FontStyle.Bold);
+            Text text = UiFactory.MakeText("Heading", parent, words, 20, UiFactory.Muted, TextAnchor.MiddleRight, FontStyle.Bold);
             UiFactory.Place(text.rectTransform, new Vector2(0, 1), new Vector2(x, -22), new Vector2(160, 30));
         }
 
         static Text Value(Transform parent, Vector2 position)
         {
-            Text text = UiFactory.MakeText("Value", parent, "", 30, UiFactory.Night, TextAnchor.MiddleRight, FontStyle.Bold);
+            Text text = UiFactory.MakeText("Value", parent, "", UiFactory.Strong, UiFactory.Paper, TextAnchor.MiddleRight, FontStyle.Bold);
             UiFactory.Place(text.rectTransform, new Vector2(0, 1), position, new Vector2(160, 44));
-            return UiFactory.Fit(text, 16);
+            return UiFactory.Fit(text, UiFactory.Small);
         }
 
         internal static GameObject Mark(Transform parent, Vector2 position)
         {
             FacetPanel tag = UiFactory.MakePanel("NewBest", parent, PanelStyle.Block, UiFactory.Gold);
             UiFactory.Place(tag.rectTransform, new Vector2(1, 1), position, new Vector2(124, 36));
-            Text words = UiFactory.MakeText("Text", tag.transform, "NEW BEST", 19, UiFactory.Night, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic);
+            Text words = UiFactory.MakeText("Text", tag.transform, "NEW BEST", UiFactory.Small, UiFactory.Night, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic);
             UiFactory.Stretch(words.rectTransform);
             return tag.gameObject;
         }
@@ -128,7 +128,7 @@ namespace GravityDebt.UI
     internal sealed class LineList : Selectable, IScrollHandler
     {
         const int Rows = 10;
-        static readonly float[] left = { 26, 78, 420, 530, 630, 720 }, width = { 46, 334, 104, 92, 84, 110 };
+        static readonly float[] left = { 26f, 78f, 464f, 572f, 640f, 744f }, width = { 46f, 392f, 92f, 62f, 84f, 86f };
 
         readonly Text[,] cells = new Text[Rows, 6];
         readonly GameObject[] stripes = new GameObject[Rows];
@@ -142,12 +142,12 @@ namespace GravityDebt.UI
 
         public static LineList Make(Transform parent)
         {
-            FacetPanel panel = UiFactory.MakePanel("BestLine", parent, PanelStyle.Stone, UiFactory.Slab);
+            FacetPanel panel = UiFactory.MakePanel("BestLine", parent, PanelStyle.Slab, UiFactory.Slab);
             panel.raycastTarget = true;
             var list = panel.gameObject.AddComponent<LineList>();
             list.targetGraphic = panel;
             list.transition = Transition.None;
-            panel.gameObject.AddComponent<FocusStyle>().Configure(panel, UiFactory.Slab, new Color(0.31f, 0.27f, 0.25f, 0.97f), null, Color.white, Color.white, 1f);
+            panel.gameObject.AddComponent<FocusStyle>().Configure(panel, UiFactory.Slab, UiFactory.Slab, null, Color.white, Color.white, 1f);
             list.Build(panel.transform);
             return list;
         }
@@ -159,11 +159,11 @@ namespace GravityDebt.UI
             UiFactory.Place(heading.rectTransform, topLeft, new Vector2(34, -24), new Vector2(230, 50));
             total = UiFactory.MakeText("Total", root, "", 26, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(total.rectTransform, topLeft, new Vector2(270, -28), new Vector2(410, 44));
-            UiFactory.Fit(total, 15);
+            UiFactory.Fit(total, UiFactory.Small);
             mark = EndScreen.Mark(root, new Vector2(-28, -30));
 
             string[] names = { "", "TRICK", "LANDING", "BASE", "COMBO", "PAID" };
-            for (int c = 0; c < 6; c++) Cell(root, c, -80f, 28f, names[c], 17, UiFactory.Muted);
+            for (int c = 0; c < 6; c++) Cell(root, c, -80f, 28f, names[c], UiFactory.Small, UiFactory.Muted);
             for (int i = 0; i < Rows; i++)
             {
                 Image stripe = UiFactory.MakeFlat("Row", root, new Color(1f, 1f, 1f, i % 2 == 0 ? 0.07f : 0.02f));
@@ -187,7 +187,7 @@ namespace GravityDebt.UI
             // Rows start 20 in from the panel, and hold their own cells.
             float x = left[column] - (y < 0f ? 0f : 20f);
             UiFactory.Place(text.rectTransform, new Vector2(0, 1), new Vector2(x, y), new Vector2(width[column], height));
-            return UiFactory.Fit(text, 12);
+            return UiFactory.Fit(text, UiFactory.Small);
         }
 
         static Image Arrow(Transform parent, float x, float angle)
@@ -261,42 +261,43 @@ namespace GravityDebt.UI
         }
     }
 
-    /// <summary>All-time bests on the main menu.</summary>
+    /// <summary>All-time bests on the main menu. Not there until there is one.</summary>
     internal sealed class RecordsPanel
     {
+        readonly GameObject root;
         readonly Text[] values = new Text[4];
         readonly Text trick, trickScore;
         int run = -1, line = -1, combo = -1, depth = -1, trickPaid = -1;
 
-        public RecordsPanel(Transform parent, Vector2 position, Vector2 size)
+        public RecordsPanel(Transform parent)
         {
             var topLeft = new Vector2(0, 1);
-            FacetPanel panel = UiFactory.MakePanel("Records", parent, PanelStyle.Parchment, UiFactory.Parchment);
-            UiFactory.Place(panel.rectTransform, new Vector2(1, 1), position, size);
+            FacetPanel panel = UiFactory.MakePanel("Records", parent, PanelStyle.Slab, new Color(0.1f, 0.08f, 0.11f, 0.7f));
+            UiFactory.Place(panel.rectTransform, new Vector2(1, 0), new Vector2(-60, 56), new Vector2(800, 146));
+            root = panel.gameObject;
             string[] labels = { "BEST RUN", "BEST LINE", "LONGEST COMBO", "DEEPEST DISTRICT" };
-            float each = (size.x - 56f) / 4f;
+            const float each = 188f;
             for (int i = 0; i < 4; i++)
             {
-                Text label = UiFactory.MakeText("Label", panel.transform, labels[i], 18, UiFactory.ParchmentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
-                UiFactory.Place(label.rectTransform, topLeft, new Vector2(28 + i * each, -18), new Vector2(each - 10f, 26));
-                values[i] = UiFactory.MakeText("Value", panel.transform, "", 38, UiFactory.Night, TextAnchor.MiddleLeft, FontStyle.Bold);
-                UiFactory.Place(values[i].rectTransform, topLeft, new Vector2(28 + i * each, -44), new Vector2(each - 10f, 48));
-                UiFactory.Fit(values[i], 18);
+                Text label = UiFactory.MakeText("Label", root.transform, labels[i], UiFactory.Small, UiFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
+                UiFactory.Place(label.rectTransform, topLeft, new Vector2(28 + i * each, -14), new Vector2(each, 26));
+                values[i] = UiFactory.MakeText("Value", root.transform, "", 32, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
+                UiFactory.Place(values[i].rectTransform, topLeft, new Vector2(28 + i * each, -38), new Vector2(each - 12f, 44));
+                UiFactory.Fit(values[i], 20);
             }
-            Text caption = UiFactory.MakeText("Label", panel.transform, "BEST TRICK", 18, UiFactory.ParchmentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiFactory.Place(caption.rectTransform, topLeft, new Vector2(28, -102), new Vector2(130, 40));
-            trick = UiFactory.MakeText("Trick", panel.transform, "", 26, UiFactory.Night, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiFactory.Place(trick.rectTransform, topLeft, new Vector2(160, -102), new Vector2(size.x - 550f, 40));
-            UiFactory.Fit(trick, 14);
-            trickScore = UiFactory.MakeText("Score", panel.transform, "", 24, UiFactory.ParchmentInk, TextAnchor.MiddleRight, FontStyle.Bold);
-            UiFactory.Place(trickScore.rectTransform, new Vector2(1, 1), new Vector2(-28, -102), new Vector2(350, 40));
-            UiFactory.Fit(trickScore, 13);
+            trick = UiFactory.MakeText("Trick", root.transform, "", UiFactory.Body, UiFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Place(trick.rectTransform, topLeft, new Vector2(28, -94), new Vector2(400, 34));
+            UiFactory.Fit(trick, UiFactory.Small);
+            trickScore = UiFactory.MakeText("Score", root.transform, "", UiFactory.Body, UiFactory.Paper, TextAnchor.MiddleRight, FontStyle.Bold);
+            UiFactory.Place(trickScore.rectTransform, new Vector2(1, 1), new Vector2(-28, -94), new Vector2(330, 34));
         }
 
         /// <summary>Cheap when nothing changed.</summary>
         public void Refresh(PlayerRecords records)
         {
-            if (records == null) return;
+            bool any = records != null && (records.BestRunScore > 0 || TrickLine.Exists(records.BestTrick));
+            if (root.activeSelf != any) root.SetActive(any);
+            if (!any) return;
             Put(0, records.BestRunScore, ref run);
             Put(1, records.BestLineScore, ref line);
             Put(2, records.LongestCombo, ref combo);
@@ -305,7 +306,7 @@ namespace GravityDebt.UI
             int paid = TrickLine.Exists(best) ? best.FinalScore : 0;
             if (paid == trickPaid) return;
             trickPaid = paid;
-            trick.text = paid > 0 ? best.Name : "Nothing here yet. Your first run sets them all.";
+            trick.text = paid > 0 ? best.Name : "";
             trickScore.text = paid > 0 ? "base " + Hud.Format(best.BaseScore) + "    " + Hud.Times(best.Multiplier) + "    paid " + Hud.Format(paid) : "";
         }
 

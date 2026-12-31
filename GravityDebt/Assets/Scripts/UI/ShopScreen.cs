@@ -12,8 +12,8 @@ namespace GravityDebt.UI
     {
         const int CardCount = 8, WideCount = 5, MaxPips = 8;
         const float Width = 880f;
-        static readonly string[] tabNames = { "UPGRADES", "DECK", "ACCENT", "WHEELS", "TRAIL", "PATTERN", "SHAPE" };
-        static readonly Color ownedColor = new Color(0.27f, 0.36f, 0.24f, 1f), ownedFocus = new Color(0.36f, 0.5f, 0.3f, 1f);
+        static readonly string[] tabNames = { "PERKS", "DECK", "ACCENT", "WHEELS", "TRAIL", "PATTERN", "SHAPE" };
+        static readonly Color ownedColor = new Color(0.17f, 0.32f, 0.25f, 1f), ownedFocus = new Color(0.22f, 0.42f, 0.32f, 1f);
 
         sealed class Card
         {
@@ -43,28 +43,28 @@ namespace GravityDebt.UI
             this.rider = rider;
             Screen = new UiScreen("Shop", parent, Color.clear, 0.1f);
             var topLeft = new Vector2(0, 1);
-            FacetPanel panel = UiFactory.MakePanel("Panel", Screen.Root, PanelStyle.Stone, UiFactory.Slab);
+            FacetPanel panel = UiFactory.MakePanel("Panel", Screen.Root, PanelStyle.Slab, UiFactory.Slab);
             UiFactory.Place(panel.rectTransform, new Vector2(0, 0.5f), new Vector2(50, 0), new Vector2(Width, 1000));
-            Text title = UiFactory.MakeText("Title", panel.transform, "BOARD SHOP", 56, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
+            Text title = UiFactory.MakeText("Title", panel.transform, "BOARD SHOP", UiFactory.Heading, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(title.rectTransform, topLeft, new Vector2(40, -28), new Vector2(520, 66));
             Image purse = UiFactory.MakeIcon("Purse", panel.transform, UiIcons.Get(UiIcon.Coin), UiFactory.Gold);
-            UiFactory.Place(purse.rectTransform, new Vector2(1, 1), new Vector2(-40, -38), new Vector2(44, 44));
-            coins = UiFactory.MakeText("Coins", panel.transform, "", 40, UiFactory.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
+            UiFactory.Place(purse.rectTransform, new Vector2(1, 1), new Vector2(-40, -46), new Vector2(34, 34));
+            coins = UiFactory.MakeText("Coins", panel.transform, "", 34, UiFactory.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
             UiFactory.Place(coins.rectTransform, new Vector2(1, 1), new Vector2(-94, -34), new Vector2(240, 52));
 
             for (int i = 0; i < CardCount; i++) cards[i] = MakeCard(panel.transform, i);
 
-            FacetPanel note = UiFactory.MakePanel("Detail", panel.transform, PanelStyle.Parchment, UiFactory.Parchment);
+            FacetPanel note = UiFactory.MakePanel("Detail", panel.transform, PanelStyle.Slab, new Color(0.09f, 0.07f, 0.1f, 0.7f));
             UiFactory.Place(note.rectTransform, topLeft, new Vector2(34, -716), new Vector2(Width - 68, 170));
-            detailTitle = UiFactory.MakeText("Title", note.transform, "", 30, UiFactory.Night, TextAnchor.MiddleLeft, FontStyle.Bold);
+            detailTitle = UiFactory.MakeText("Title", note.transform, "", UiFactory.Strong, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(detailTitle.rectTransform, topLeft, new Vector2(24, -12), new Vector2(Width - 120, 40));
             UiFactory.Fit(detailTitle, 18);
-            detail = UiFactory.MakeText("Text", note.transform, "", 25, UiFactory.ParchmentInk, TextAnchor.UpperLeft);
+            detail = UiFactory.MakeText("Text", note.transform, "", UiFactory.Body, UiFactory.Muted, TextAnchor.UpperLeft);
             UiFactory.Place(detail.rectTransform, topLeft, new Vector2(24, -54), new Vector2(Width - 120, 66));
-            UiFactory.Fit(detail, 15);
-            message = UiFactory.MakeText("Message", note.transform, "", 26, UiFactory.ParchmentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Fit(detail, UiFactory.Small);
+            message = UiFactory.MakeText("Message", note.transform, "", UiFactory.Body, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(message.rectTransform, topLeft, new Vector2(24, -122), new Vector2(Width - 120, 38));
-            UiFactory.Fit(message, 16);
+            UiFactory.Fit(message, UiFactory.Small);
 
             back = UiFactory.MakeButton("Back", panel.transform, "BACK", () => goBack());
             UiFactory.Place((RectTransform)back.transform, topLeft, new Vector2(34, -904), new Vector2(300, 66));
@@ -89,9 +89,9 @@ namespace GravityDebt.UI
             UiFactory.Place(card.Tile.rectTransform, left, new Vector2(16, 0), new Vector2(90, 90));
             card.Icon = UiFactory.MakeIcon("Icon", card.Tile.transform, null, Color.white);
             UiFactory.Stretch(card.Icon.rectTransform, 13f);
-            card.Title = UiFactory.MakeText("Title", root, "", 27, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
+            card.Title = UiFactory.MakeText("Title", root, "", 24, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(card.Title.rectTransform, topLeft, new Vector2(120, -14), new Vector2(264, 38));
-            UiFactory.Fit(card.Title, 15);
+            UiFactory.Fit(card.Title, UiFactory.Small);
             for (int i = 0; i < MaxPips; i++)
             {
                 card.Pips[i] = UiFactory.MakeFlat("Pip", root, UiFactory.Gold);
@@ -99,9 +99,9 @@ namespace GravityDebt.UI
             }
             card.Coin = UiFactory.MakeIcon("Coin", root, UiIcons.Get(UiIcon.Coin), UiFactory.Gold);
             UiFactory.Place(card.Coin.rectTransform, topLeft, new Vector2(120, -78), new Vector2(28, 28));
-            card.State = UiFactory.MakeText("State", root, "", 25, UiFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+            card.State = UiFactory.MakeText("State", root, "", UiFactory.Body, UiFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(card.State.rectTransform, topLeft, new Vector2(154, -76), new Vector2(230, 32));
-            UiFactory.Fit(card.State, 15);
+            UiFactory.Fit(card.State, UiFactory.Small);
             card.Strength = MakeTrade(root, -7f, UiFactory.Mint, 0f, out card.StrengthArrow);
             card.Weakness = MakeTrade(root, -50f, new Color(1f, 0.66f, 0.55f), 180f, out card.WeaknessArrow);
             card.Button = UiFactory.MakeClickable(card.Back, () => Press(index));
@@ -119,9 +119,9 @@ namespace GravityDebt.UI
             arrow.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             arrow.rectTransform.anchoredPosition = new Vector2(383, y - 20f);
             arrow.rectTransform.localEulerAngles = new Vector3(0, 0, angle);
-            Text text = UiFactory.MakeText("Trade", root, "", 22, color, TextAnchor.MiddleLeft, FontStyle.Bold);
+            Text text = UiFactory.MakeText("Trade", root, "", 20, color, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(text.rectTransform, topLeft, new Vector2(406, y), new Vector2(388, 41));
-            return UiFactory.Fit(text, 13);
+            return UiFactory.Fit(text, UiFactory.Small);
         }
 
         /// <summary>Decks are compared one under another, full width; everything else is two to a row.</summary>
@@ -283,9 +283,12 @@ namespace GravityDebt.UI
             if (item.Category == ShopCategory.Shape)
             {
                 SplitTrade(item.Description, out string strength, out string cost);
+                // "Speed deck: +15% top speed": the numbers go here, the whole sentence stays in the detail below.
+                int colon = strength.IndexOf(": ", StringComparison.Ordinal);
+                if (colon > 0) strength = Tidy(strength.Substring(colon + 2));
                 card.Strength.text = strength;
                 card.Weakness.text = cost;
-                card.StrengthArrow.enabled = strength.Length > 0;
+                card.StrengthArrow.enabled = strength.Length > 0 && cost.Length > 0;
                 card.WeaknessArrow.enabled = cost.Length > 0;
             }
             int levels = !IsLook(item) && item.MaxLevel > 1 ? Mathf.Min(item.MaxLevel, MaxPips) : 0;
@@ -306,7 +309,7 @@ namespace GravityDebt.UI
             card.State.color = finished ? UiFactory.Mint : affordable ? UiFactory.Gold : UiFactory.Alarm;
             card.Coin.color = affordable ? UiFactory.Gold : UiFactory.Alarm;
             bool lit = worn || (finished && !IsLook(item));
-            card.Focus.Configure(card.Back, lit ? ownedColor : UiFactory.Panel, lit ? ownedFocus : UiFactory.Raised, null, Color.white, Color.white, 1.03f);
+            card.Focus.Configure(card.Back, lit ? ownedColor : UiFactory.Panel, lit ? ownedFocus : UiFactory.Raised, null, Color.white, Color.white, 1f);
         }
 
         static Color Opaque(Color c) => new Color(c.r, c.g, c.b, 1f);
@@ -321,28 +324,28 @@ namespace GravityDebt.UI
             string title = item.Title;
             if (Finished(item))
             {
-                if (!IsLook(item)) Say("That one is as good as it gets.", UiFactory.ParchmentInk, UiSound.Denied);
-                else if (item.Equipped) Say("Already on your board.", UiFactory.ParchmentInk, UiSound.Confirm);
-                else if (shop.Equip(id)) Say(title + " is on your board.", UiFactory.ParchmentInk, UiSound.Confirm);
-                else Say("That could not be fitted.", UiFactory.ParchmentInk, UiSound.Denied);
+                if (!IsLook(item)) Say("That one is as good as it gets.", UiFactory.Paper, UiSound.Denied);
+                else if (item.Equipped) Say("Already on your board.", UiFactory.Paper, UiSound.Confirm);
+                else if (shop.Equip(id)) Say(title + " is on your board.", UiFactory.Paper, UiSound.Confirm);
+                else Say("That could not be fitted.", UiFactory.Paper, UiSound.Denied);
                 return;
             }
 
             int missing = item.Cost - shop.BankedCoins;
             if (missing > 0)
             {
-                Say("Not enough coins. You need " + Hud.Format(missing) + " more.", new Color(0.72f, 0.12f, 0.08f), UiSound.Denied);
+                Say("Not enough coins. You need " + Hud.Format(missing) + " more.", UiFactory.Alarm, UiSound.Denied);
                 return;
             }
             bool look = IsLook(item);
             if (!shop.Buy(id))
             {
-                Say("That could not be bought.", UiFactory.ParchmentInk, UiSound.Denied);
+                Say("That could not be bought.", UiFactory.Paper, UiSound.Denied);
                 return;
             }
             // A new look goes straight on. Harmless if the shop already did it.
             if (look) shop.Equip(id);
-            Say(look ? "Yours, and on your board." : "Bought. It counts from your next run.", new Color(0.16f, 0.42f, 0.14f), UiSound.Purchase);
+            Say(look ? "Yours, and on your board." : "Bought. It counts from your next run.", UiFactory.Mint, UiSound.Purchase);
         }
 
         void Say(string words, Color color, UiSound sound)
@@ -392,7 +395,7 @@ namespace GravityDebt.UI
 
             // The line shakes when it says no; the coins flash with it.
             messageAge += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
-            bool refused = messageAge < 0.45f && message.color.r > 0.7f;
+            bool refused = messageAge < 0.45f && message.color == UiFactory.Alarm;
             message.rectTransform.anchoredPosition = new Vector2(24f + (refused ? Mathf.Sin(messageAge * 60f) * 9f * (1f - messageAge / 0.45f) : 0f), -122f);
             coins.color = refused ? UiFactory.Alarm : UiFactory.Gold;
         }

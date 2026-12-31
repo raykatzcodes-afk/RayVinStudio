@@ -8,32 +8,50 @@ namespace GravityDebt.UI
     /// <summary>Builds every uGUI element in code, and holds the colours and generated sprites they share.</summary>
     public static class UiFactory
     {
-        public static readonly Color Night = new Color(0.15f, 0.1f, 0.075f, 1f);
-        public static readonly Color Panel = new Color(0.4f, 0.25f, 0.145f, 0.97f);
-        public static readonly Color Raised = new Color(0.56f, 0.34f, 0.16f, 1f);
-        public static readonly Color Slab = new Color(0.215f, 0.2f, 0.215f, 0.95f);
-        public static readonly Color Stone = new Color(0.55f, 0.54f, 0.52f, 1f);
-        public static readonly Color Parchment = new Color(0.96f, 0.88f, 0.7f, 1f);
-        public static readonly Color ParchmentInk = new Color(0.38f, 0.26f, 0.16f, 1f);
-        public static readonly Color Paper = new Color(1f, 0.96f, 0.86f, 1f);
-        public static readonly Color Muted = new Color(0.89f, 0.8f, 0.65f, 1f);
-        public static readonly Color Ember = new Color(1f, 0.61f, 0.2f, 1f);
-        public static readonly Color Mint = new Color(0.4f, 0.88f, 0.52f, 1f);
-        public static readonly Color Sky = new Color(0.4f, 0.76f, 1f, 1f);
-        public static readonly Color Alarm = new Color(1f, 0.38f, 0.3f, 1f);
-        public static readonly Color Gold = new Color(1f, 0.82f, 0.26f, 1f);
+        // Ink and paper, one dark slate for surfaces, and four signal colours.
+        public static readonly Color Night = new Color(0.12f, 0.09f, 0.11f, 1f);
+        public static readonly Color Slab = new Color(0.155f, 0.125f, 0.165f, 0.95f);
+        /// <summary>Lighter version for the few HUD parts that need a backing.</summary>
+        public static readonly Color HudSlab = new Color(0.1f, 0.08f, 0.11f, 0.5f);
+        public static readonly Color Panel = new Color(0.25f, 0.205f, 0.26f, 1f);
+        public static readonly Color Raised = new Color(0.37f, 0.29f, 0.35f, 1f);
+        public static readonly Color Parchment = new Color(0.97f, 0.91f, 0.79f, 1f);
+        public static readonly Color ParchmentInk = new Color(0.34f, 0.26f, 0.25f, 1f);
+        public static readonly Color Paper = new Color(1f, 0.97f, 0.9f, 1f);
+        public static readonly Color Muted = new Color(0.79f, 0.73f, 0.75f, 1f);
+        public static readonly Color Ember = new Color(1f, 0.55f, 0.2f, 1f);
+        public static readonly Color Mint = new Color(0.42f, 0.9f, 0.6f, 1f);
+        public static readonly Color Sky = new Color(0.45f, 0.8f, 1f, 1f);
+        public static readonly Color Alarm = new Color(1f, 0.4f, 0.35f, 1f);
+        public static readonly Color Gold = new Color(1f, 0.81f, 0.3f, 1f);
         /// <summary>Behind full-screen pages. Light enough that the world still shows.</summary>
-        public static readonly Color Backdrop = new Color(0.1f, 0.08f, 0.09f, 0.62f);
+        public static readonly Color Backdrop = new Color(0.08f, 0.06f, 0.09f, 0.55f);
+
+        // The type scale, in pixels at 1920x1080. Nothing is set smaller than Small.
+        public const int Small = 18, Body = 22, Strong = 28, Heading = 44, Title = 64;
 
         static Font font;
+        static Sprite fadeSprite;
         static Sprite arrowSprite;
 
-        public static Font DefaultFont
+        /// <summary>A plain, sturdy face the player's system has; no font ships with the game. Headings use its bold.</summary>
+        public static Font BodyFont
         {
             get
             {
+                if (font == null) font = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Helvetica Neue", "Noto Sans", "Arial" }, 32);
                 if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 return font;
+            }
+        }
+
+        /// <summary>Solid at the left, gone at the right. Darkens the world behind menu text without a hard edge.</summary>
+        public static Sprite FadeSprite
+        {
+            get
+            {
+                if (fadeSprite == null) fadeSprite = MakeSprite("Fade", 64, Vector4.zero, (x, y) => Mathf.SmoothStep(1f, 0f, x / 63f));
+                return fadeSprite;
             }
         }
 
@@ -167,8 +185,7 @@ namespace GravityDebt.UI
             var panel = NewRect(name, parent).gameObject.AddComponent<FacetPanel>();
             panel.color = color;
             panel.raycastTarget = false;
-            // Seeded by name and place among its siblings: neighbours differ, and every launch looks the same.
-            panel.Configure(style, name.Length * 31 + name[0] + panel.transform.GetSiblingIndex() * 17);
+            panel.Configure(style);
             return panel;
         }
 
@@ -176,7 +193,7 @@ namespace GravityDebt.UI
             TextAnchor alignment = TextAnchor.MiddleCenter, FontStyle style = FontStyle.Normal, bool wrap = false)
         {
             var text = NewRect(name, parent).gameObject.AddComponent<Text>();
-            text.font = DefaultFont;
+            text.font = BodyFont;
             text.fontSize = size;
             text.fontStyle = style;
             text.color = color;
@@ -195,7 +212,7 @@ namespace GravityDebt.UI
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Truncate;
             text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = smallest;
+            text.resizeTextMinSize = Mathf.Min(smallest, text.fontSize);
             text.resizeTextMaxSize = text.fontSize;
             return text;
         }
@@ -212,11 +229,11 @@ namespace GravityDebt.UI
         public static Button MakeButton(string name, Transform parent, string label, UnityEngine.Events.UnityAction onClick)
         {
             FacetPanel background = MakePanel(name, parent, PanelStyle.Block, Panel);
-            Text caption = MakeText("Label", background.transform, label, 32, Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
+            Text caption = MakeText("Label", background.transform, label, Strong, Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
             Stretch(caption.rectTransform, 8f);
-            Fit(caption, 14);
+            Fit(caption, Small);
             Button button = MakeClickable(background, onClick);
-            background.gameObject.AddComponent<FocusStyle>().Configure(background, Panel, Ember, caption, Paper, Night, 1.04f);
+            background.gameObject.AddComponent<FocusStyle>().Configure(background, Panel, Ember, caption, Paper, Night, 1f);
             return button;
         }
 
@@ -242,7 +259,7 @@ namespace GravityDebt.UI
         /// <summary>A horizontal bar. Set the result's anchorMax.x to the fraction (see SetBar).</summary>
         public static Image MakeBar(string name, Transform parent, Color fillColor, out RectTransform track)
         {
-            Image back = MakeFlat(name, parent, new Color(0f, 0f, 0f, 0.5f));
+            Image back = MakeFlat(name, parent, new Color(0f, 0f, 0f, 0.45f));
             track = back.rectTransform;
             Image fill = MakeFlat("Fill", back.transform, fillColor);
             Stretch(fill.rectTransform);

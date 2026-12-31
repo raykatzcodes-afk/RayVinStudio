@@ -32,7 +32,7 @@ namespace GravityDebt.UI
             OptionRow row = Make(parent, label, hint, read, write);
             row.min = min; row.max = max; row.step = step; row.format = format;
             row.fill = UiFactory.MakeBar("Track", row.valueZone, UiFactory.Ember, out row.track);
-            UiFactory.Place(row.track, new Vector2(0, 0.5f), Vector2.zero, new Vector2(220, 20));
+            UiFactory.Place(row.track, new Vector2(0, 0.5f), Vector2.zero, new Vector2(220, 12));
             UiFactory.Place(row.value.rectTransform, new Vector2(1, 0.5f), Vector2.zero, new Vector2(100, 40));
             row.value.alignment = TextAnchor.MiddleRight;
             row.Refresh();
@@ -63,20 +63,20 @@ namespace GravityDebt.UI
             row.Hint = hint;
             row.read = read;
             row.write = write;
-            Text caption = UiFactory.MakeText("Label", back.transform, label, 28, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiFactory.Place(caption.rectTransform, new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(390, 44));
-            UiFactory.Fit(caption, 16);
+            Text caption = UiFactory.MakeText("Label", back.transform, label, 24, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Place(caption.rectTransform, new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(290, 44));
+            UiFactory.Fit(caption, UiFactory.Small);
             row.valueZone = UiFactory.NewRect("Value", back.transform);
             UiFactory.Place(row.valueZone, new Vector2(1, 0.5f), new Vector2(-26, 0), new Vector2(ValueWidth, 48));
-            row.value = UiFactory.MakeText("Text", row.valueZone, "", 28, UiFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            back.gameObject.AddComponent<FocusStyle>().Configure(back, UiFactory.Panel, UiFactory.Raised, null, Color.white, Color.white, 1.02f);
+            row.value = UiFactory.MakeText("Text", row.valueZone, "", 24, UiFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            back.gameObject.AddComponent<FocusStyle>().Configure(back, UiFactory.Panel, UiFactory.Raised, null, Color.white, Color.white, 1f);
             return row;
         }
 
         static void MakeArrow(Transform parent, float side, float angle)
         {
             Image arrow = UiFactory.MakeIcon("Arrow", parent, UiFactory.ArrowSprite, UiFactory.Muted);
-            UiFactory.Place(arrow.rectTransform, new Vector2(side, 0.5f), Vector2.zero, new Vector2(28, 28));
+            UiFactory.Place(arrow.rectTransform, new Vector2(side, 0.5f), Vector2.zero, new Vector2(22, 22));
             arrow.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             arrow.rectTransform.anchoredPosition = new Vector2(side > 0f ? -14f : 14f, 0f);
             arrow.rectTransform.localEulerAngles = new Vector3(0, 0, angle);

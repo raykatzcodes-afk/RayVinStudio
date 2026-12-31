@@ -36,9 +36,9 @@ namespace GravityDebt.UI
                 UiFactory.Place((RectTransform)Buttons[i].transform, new Vector2(0, 1), position + new Vector2(i * (each + gap), 0),
                     new Vector2(each, height));
                 Text caption = Buttons[i].GetComponentInChildren<Text>();
-                caption.fontSize = caption.resizeTextMaxSize = 22;
+                caption.fontSize = caption.resizeTextMaxSize = UiFactory.Small + 2;
                 marks[i] = UiFactory.MakeFlat("Mark", Buttons[i].transform, UiFactory.Gold);
-                UiFactory.Place(marks[i].rectTransform, new Vector2(0.5f, 0), new Vector2(0, -7), new Vector2(each - 24f, 6));
+                UiFactory.Place(marks[i].rectTransform, new Vector2(0.5f, 0), new Vector2(0, -9), new Vector2(each - 24f, 4));
             }
             Mark();
         }

@@ -11,7 +11,7 @@ namespace GravityDebt.UI
     /// <summary>Everything in GameSettings, in four tabs. Sits on the left so the change can be seen beside it.</summary>
     internal sealed class SettingsScreen : Page
     {
-        const float Width = 900f, RowHeight = 78f, SaveEvery = 0.1f;
+        const float Width = 760f, RowHeight = 70f, SaveEvery = 0.1f;
 
         readonly TabBar tabs;
         readonly List<OptionRow>[] groups;
@@ -24,11 +24,11 @@ namespace GravityDebt.UI
 
         public SettingsScreen(Transform parent, Action goBack)
         {
-            Screen = new UiScreen("Settings", parent, new Color(0.1f, 0.08f, 0.09f, 0.35f), 0.1f);
+            Screen = new UiScreen("Settings", parent, Color.clear, 0.1f);
             var topLeft = new Vector2(0, 1);
-            FacetPanel panel = UiFactory.MakePanel("Panel", Screen.Root, PanelStyle.Stone, UiFactory.Slab);
-            UiFactory.Place(panel.rectTransform, new Vector2(0, 0.5f), new Vector2(90, 0), new Vector2(Width, 900));
-            Text title = UiFactory.MakeText("Title", panel.transform, "SETTINGS", 60, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
+            FacetPanel panel = UiFactory.MakePanel("Panel", Screen.Root, PanelStyle.Slab, UiFactory.Slab);
+            UiFactory.Place(panel.rectTransform, new Vector2(0, 0.5f), new Vector2(60, 0), new Vector2(Width, 900));
+            Text title = UiFactory.MakeText("Title", panel.transform, "SETTINGS", UiFactory.Heading, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(title.rectTransform, topLeft, new Vector2(44, -34), new Vector2(600, 70));
 
             string[] names = { "SOUND", "CAMERA", "RIDING", "DISPLAY" };
@@ -80,16 +80,14 @@ namespace GravityDebt.UI
             Add(3, OptionRow.Choice(holders[3].transform, "Quality", "Lower it if the game runs slowly.",
                 new[] { "Low", "Medium", "High" }, () => GameSettings.Quality, v => { GameSettings.Quality = v; Touch(); }));
 
-            FacetPanel note = UiFactory.MakePanel("Hint", panel.transform, PanelStyle.Parchment, UiFactory.Parchment);
-            UiFactory.Place(note.rectTransform, topLeft, new Vector2(40, -690), new Vector2(Width - 80, 76));
-            hint = UiFactory.MakeText("Text", note.transform, "", 26, UiFactory.ParchmentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiFactory.Stretch(hint.rectTransform, 14f);
-            UiFactory.Fit(hint, 16);
+            hint = UiFactory.MakeText("Hint", panel.transform, "", UiFactory.Body, UiFactory.Muted, TextAnchor.MiddleLeft);
+            UiFactory.Place(hint.rectTransform, topLeft, new Vector2(44, -690), new Vector2(Width - 88, 64));
+            UiFactory.Fit(hint, UiFactory.Small);
 
             back = UiFactory.MakeButton("Back", panel.transform, "BACK", () => goBack());
-            UiFactory.Place((RectTransform)back.transform, topLeft, new Vector2(40, -788), new Vector2(400, 74));
+            UiFactory.Place((RectTransform)back.transform, topLeft, new Vector2(40, -788), new Vector2(330, 66));
             reset = UiFactory.MakeButton("Reset", panel.transform, "RESET TO DEFAULTS", Reset);
-            UiFactory.Place((RectTransform)reset.transform, topLeft, new Vector2(460, -788), new Vector2(400, 74));
+            UiFactory.Place((RectTransform)reset.transform, topLeft, new Vector2(390, -788), new Vector2(330, 66));
 
             tabs = new TabBar(panel.transform, new Vector2(40, -124), Width - 80, 58, names, ShowGroup);
             ShowGroup(0);
@@ -97,7 +95,7 @@ namespace GravityDebt.UI
 
         void Add(int group, OptionRow row)
         {
-            UiFactory.Place((RectTransform)row.transform, new Vector2(0, 1), new Vector2(0, -groups[group].Count * (RowHeight + 12f)),
+            UiFactory.Place((RectTransform)row.transform, new Vector2(0, 1), new Vector2(0, -groups[group].Count * (RowHeight + 14f)),
                 new Vector2(Width - 80, RowHeight));
             groups[group].Add(row);
         }
