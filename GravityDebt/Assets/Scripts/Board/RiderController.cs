@@ -39,6 +39,8 @@ namespace GravityDebt.Board
         Rigidbody body;
         RiderInput input;
         BoardVisual visual;
+        BmxVisual bmxVisual;
+        MoonboardVisual moonboardVisual;
         PhysicsMaterial slippery;
         BoardStats stats = BoardStats.Default();
         readonly TrickCombo combo = new TrickCombo();
@@ -65,7 +67,7 @@ namespace GravityDebt.Board
         float candidateAge;
         float bailTimer;
 
-        bool Hovering => stats.Tier >= BoardTier.Hoverboard;
+        bool Hovering => stats.Class == RiderClass.Moonboard || stats.Tier >= BoardTier.Hoverboard;
         float RideHeight => Hovering ? Mathf.Max(0.1f, stats[StatId.HoverHeight]) : 0f;
         Vector3 Gravity => Physics.gravity * Tuning.GravityScale;
         Vector3 Up => rotation * Vector3.up;
@@ -108,6 +110,14 @@ namespace GravityDebt.Board
             look.transform.SetParent(transform, false);
             visual = look.AddComponent<BoardVisual>();
             visual.ApplyTier(stats.Tier);
+            var bike = new GameObject("BMX");
+            bike.transform.SetParent(transform, false);
+            bmxVisual = bike.AddComponent<BmxVisual>();
+            bmxVisual.SetActive(false);
+            var moonboard = new GameObject("Moonboard");
+            moonboard.transform.SetParent(transform, false);
+            moonboardVisual = moonboard.AddComponent<MoonboardVisual>();
+            moonboardVisual.SetActive(false);
 
             safePosition = transform.position;
             safeRotation = Upright(transform.rotation);
@@ -121,9 +131,32 @@ namespace GravityDebt.Board
             if (newStats == null) return;
             bool tierUp = newStats.Tier > stats.Tier;
             stats = newStats.Copy();
+            bool bmx = stats.Class == RiderClass.BMX;
+            bool moonboard = stats.Class == RiderClass.Moonboard;
+            if (bmx)
+            {
+                stats[StatId.TopSpeed] = Mathf.Min(45f, stats[StatId.TopSpeed] * 1.04f);
+                stats[StatId.PopSpeed] = Mathf.Min(14f, stats[StatId.PopSpeed] * 1.12f);
+                stats[StatId.AirControl] = Mathf.Min(15f, stats[StatId.AirControl] * 1.12f);
+                stats[StatId.SpinSpeed] = Mathf.Min(900f, stats[StatId.SpinSpeed] * 1.08f);
+                stats[StatId.BailTolerance] = Mathf.Min(80f, stats[StatId.BailTolerance] + 4f);
+            }
+            if (moonboard)
+            {
+                stats[StatId.TopSpeed] = Mathf.Min(45f, stats[StatId.TopSpeed] * 1.08f);
+                stats[StatId.TurnRate] = Mathf.Min(320f, stats[StatId.TurnRate] * 1.1f);
+                stats[StatId.AirControl] = Mathf.Min(15f, stats[StatId.AirControl] * 1.16f);
+                stats[StatId.SpinSpeed] = Mathf.Min(900f, stats[StatId.SpinSpeed] * 1.12f);
+                stats[StatId.HoverHeight] = Mathf.Max(0.72f, stats[StatId.HoverHeight]);
+            }
             if (tierUp) fuel = 1f;
             if (state == RiderState.Gliding && stats.Tier < BoardTier.Glider) state = RiderState.Airborne;
             visual.ApplyTier(stats.Tier);
+            visual.SetRiderClass(stats.Class);
+            bmxVisual.SetActive(bmx);
+            bmxVisual.ApplyTier(stats.Tier);
+            moonboardVisual.SetActive(moonboard);
+            moonboardVisual.ApplyTier(stats.Tier);
         }
 
         public void Respawn(Vector3 position, Quaternion spawnRotation)
@@ -181,6 +214,8 @@ namespace GravityDebt.Board
             input.Airborne = true;
             input.Clear();
             visual.ResetPose();
+            bmxVisual.ResetPose();
+            moonboardVisual.ResetPose();
         }
 
         void FixedUpdate()
@@ -273,6 +308,8 @@ namespace GravityDebt.Board
             hasCandidate = false;
             input.Clear();
             visual.BeginTumble();
+            bmxVisual.BeginTumble();
+            moonboardVisual.BeginTumble();
             GameEvents.RaiseBailed();   // last: a listener may respawn us or switch input off
         }
 
@@ -345,7 +382,7 @@ namespace GravityDebt.Board
 
         void Update()
         {
-            visual.SetPose(new BoardPose
+            var pose = new BoardPose
             {
                 Speed = velocity.magnitude * facing,
                 Steer = command.Steer * facing,
@@ -369,7 +406,19 @@ namespace GravityDebt.Board
                 Shielded = ShieldUp,
                 VerticalSpeed = velocity.y,
                 Facing = facing
-            });
+            };
+            visual.SetPose(pose);
+            bmxVisual.SetPose(pose);
+            moonboardVisual.SetPose(pose);
+        }
+
+        void RaiseTrickStarted(string name) => GameEvents.RaiseTrickStarted(TranslateTrickName(name));
+
+        string TranslateTrickName(string name)
+        {
+            if (stats.Class == RiderClass.BMX) return BmxTrickNamer.Translate(name);
+            if (stats.Class == RiderClass.Moonboard) return MoonboardTrickNamer.Translate(name);
+            return name;
         }
     }
 }

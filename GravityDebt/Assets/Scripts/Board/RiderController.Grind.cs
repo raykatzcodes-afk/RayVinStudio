@@ -77,7 +77,7 @@ namespace GravityDebt.Board
             vertAir = false;
             combo.BeginGrind(grindType);
             visual.Land(2f);
-            GameEvents.RaiseTrickStarted(TrickNamer.GrindName(grindType));
+            RaiseTrickStarted(TrickNamer.GrindName(grindType));
             return true;
         }
 

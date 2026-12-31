@@ -38,6 +38,7 @@ namespace GravityDebt.Board
         Transform bubble, ring;
         Material bubbleColor, ringColor;
         RideKind kind;
+        RiderClass riderClass;
         bool built, tumbling;
         BoardPose pose;
 
@@ -78,6 +79,15 @@ namespace GravityDebt.Board
             PlaceTail();
             ParticleSystem.MainModule main = spray.main;
             main.startColor = newKind == RideKind.Sand ? new Color(0.9f, 0.75f, 0.48f, 0.9f) : new Color(0.97f, 0.99f, 1f, 0.95f);
+        }
+
+        public void SetRiderClass(RiderClass value)
+        {
+            Build();
+            riderClass = value;
+            bool showDeck = value == RiderClass.Skater;
+            if (boardPivot.gameObject.activeSelf != showDeck) boardPivot.gameObject.SetActive(showDeck);
+            hasShown = false;
         }
 
         public void SetStyle(BoardStyle style)
@@ -402,6 +412,18 @@ namespace GravityDebt.Board
                 Wind = Mathf.Clamp(pose.Speed / 14f, -1f, 1f),
                 Lift = air ? Mathf.Clamp(-pose.VerticalSpeed / 7f, -0.4f, 1f) : 0f
             };
+            if (riderClass == RiderClass.BMX)
+            {
+                p.HipHeight = 0.78f + (air ? 0.12f : 0f);
+                p.HipBack = -0.02f;
+                p.Bend = 20f;
+                p.Twist = 0f;
+                p.FootFront = new Vector3(-0.12f, 0.34f, -0.04f);
+                p.FootRear = new Vector3(0.12f, 0.34f, -0.04f);
+                p.FootTurn = Quaternion.identity;
+                p.HandFront = new Vector3(-0.19f, 0.78f, 0.28f);
+                p.HandRear = new Vector3(0.19f, 0.78f, 0.28f);
+            }
             if (mirror < 0f)
             {
                 // The figure is mirrored left to right, so undo that for the board's sideways lean.

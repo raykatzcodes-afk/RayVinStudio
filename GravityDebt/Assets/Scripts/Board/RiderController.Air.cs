@@ -104,7 +104,7 @@ namespace GravityDebt.Board
             if (!announced && airTime >= FlipClock.StartDelay)
             {
                 announced = true;
-                GameEvents.RaiseTrickStarted(TrickNamer.PopName(flip.Type, takeoff.Nollie));
+                RaiseTrickStarted(TrickNamer.PopName(flip.Type, takeoff.Nollie));
             }
             if (wallRiding && StepWallRide(dt)) return;
 
@@ -179,7 +179,7 @@ namespace GravityDebt.Board
                 queued = wanted.Flip;
                 flickQueued = true;
             }
-            else GameEvents.RaiseTrickStarted(TrickNamer.PopName(flip.Type, takeoff.Nollie));
+            else RaiseTrickStarted(TrickNamer.PopName(flip.Type, takeoff.Nollie));
         }
 
         /// <summary>The stick was still turning when the last flick fired: change which flip that was.</summary>
@@ -198,7 +198,7 @@ namespace GravityDebt.Board
         {
             // Off a drop or a ramp the first flip is just that flip; after a pop it is a late one.
             flip.Start(type, popped && airTime > LateAfter, 0f);
-            GameEvents.RaiseTrickStarted(flip.Late ? "Late " + TrickNamer.FlipName(type) : TrickNamer.FlipName(type));
+            RaiseTrickStarted(flip.Late ? "Late " + TrickNamer.FlipName(type) : TrickNamer.FlipName(type));
         }
 
         void FinishFlip()
@@ -275,7 +275,7 @@ namespace GravityDebt.Board
             bool started = wanted != GrabType.None && heldGrab == GrabType.None;
             heldGrab = wanted;
             combo.HoldGrab(heldGrab, dt);
-            if (started) GameEvents.RaiseTrickStarted(TrickNamer.GrabName(wanted));
+            if (started) RaiseTrickStarted(TrickNamer.GrabName(wanted));
         }
 
         // ---- Landing -------------------------------------------------------------------------------------------------

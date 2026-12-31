@@ -35,6 +35,8 @@ upper floors have come loose; tricks pay the debt down, and upgrades take your b
 - **Starter world:** Bellwater Commons is the guaranteed first district, with a north road gate, college green, market, mill,
   common, and river steps placed along the first ride. The rest of the route opens into the existing biome world. See
   `STARTER_TOWN_MAP.md` for its top-down area overlay and landmark order.
+- **Rider classes:** the menu cycles between Skater, BMX, and Moonboard. BMX keeps the shared trick controls with a bike frame,
+  bike stance, and BMX callouts. Moonboard has a levitation deck, higher ride height, extra air control, and its own trick names.
 
 ## Art direction (replaces "Look" above)
 Chunky, hand-made low-poly fantasy in our own designs, in the spirit of early-2000s 3D games in general.
