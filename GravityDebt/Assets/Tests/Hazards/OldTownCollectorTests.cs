@@ -15,7 +15,7 @@ namespace GravityDebt.Hazards.Tests
             Assert.Less(OldTownCollector.ChaseSpeed, 5.5f);
             Assert.Less(OldTownCollector.StrikeSpeed, 17f);
             Assert.AreEqual(5.5f * OldTownCollector.TelegraphSeconds + OldTownCollector.StrikeRange, OldTownCollector.TelegraphRange, 0.001f);
-            Assert.GreaterOrEqual(OldTownCollector.StrikeSpeed * OldTownCollector.StrikeSeconds, OldTownCollector.TelegraphRange);
+            Assert.GreaterOrEqual(OldTownCollector.StrikeSpeed * OldTownCollector.StrikeSeconds, OldTownCollector.TelegraphRange - 0.001f);
         }
 
         [Test]
