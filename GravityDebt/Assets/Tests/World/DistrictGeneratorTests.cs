@@ -67,6 +67,35 @@ namespace GravityDebt.World.Tests
         }
 
         [Test]
+        public void NothingInvisibleSpansAPipe()
+        {
+            var generator = new DistrictGenerator();
+            int pipes = 0;
+            for (int seed = 0; seed < 12 && pipes < 4; seed++)
+            {
+                generator.Build(seed, 6, BoardTier.Skateboard, parent.transform);
+                foreach (var m in generator.LastPlan.Modules)
+                {
+                    if (m.Main.Section != SectionKind.Pipe) continue;
+                    pipes++;
+                    float z = m.Length * 0.5f;
+                    Vector2 floor = m.Main.Point(z, 0f), lip = m.Main.Point(z, 1f);
+                    if (lip.y - floor.y < 2f) continue;
+                    // From just over the floor to above the lips, straight up.
+                    var node = System.Array.Find(parent.GetComponentsInChildren<MeshCollider>(), c => c.name == "Ground Collider" && c.transform.parent.name.StartsWith(m.Index.ToString("00") + " "));
+                    Assert.IsNotNull(node, "no collider for module " + m.Index);
+                    var frame = node.transform;
+                    Vector3 from = frame.TransformPoint(m.Curl(new Vector3(floor.x, floor.y + 0.5f, z)));
+                    float reach = lip.y - floor.y + 1f;
+                    Assert.IsFalse(node.Raycast(new Ray(from, Vector3.up), out var hit, reach), "seed " + seed + " module " + m.Index + " blocked at " + hit.distance);
+                    Assert.IsTrue(node.Raycast(new Ray(from, Vector3.down), out _, 1.5f), "no floor");
+                }
+                Object.DestroyImmediate(parent.transform.GetChild(0).gameObject);
+            }
+            Assert.Greater(pipes, 0);
+        }
+
+        [Test]
         public void MeshesFaceTheWayTheirNormalsSay()
         {
             new DistrictGenerator().Build(6, 8, BoardTier.Rocketboard, parent.transform);

@@ -55,6 +55,7 @@ namespace GravityDebt.World
             Set(material, "_Pattern", detail.x);
             Set(material, "_Scale", detail.y);
             Set(material, "_Strength", detail.z);
+            if (surface == Surface.Rail || surface == Surface.Coin || surface == Surface.Gate) Set(material, "_NearFade", 2.3f);
             // Very dark ground would hide what lies on it.
             if (surface == Surface.Ground || surface == Surface.Ramp || surface == Surface.Edge || surface == Surface.Masonry)
                 colour *= Mathf.Lerp(2f, 1f, Mathf.InverseLerp(0.15f, 0.62f, colour.maxColorComponent));

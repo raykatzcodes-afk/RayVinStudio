@@ -63,6 +63,7 @@ namespace GravityDebt.Hazards
             {
                 if (glow != null) return glow;
                 glow = Lit("Hazard glow", new Color(1.45f, 1.45f, 1.45f));
+                if (glow.HasProperty("_NearFade")) glow.SetFloat("_NearFade", 2.3f);     // booster rings
                 if (glow.HasProperty("_EmissionColor"))
                 {
                     glow.EnableKeyword("_EMISSION");

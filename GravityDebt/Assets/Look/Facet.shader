@@ -16,6 +16,8 @@ Shader "Gravity Debt/Facet"
         _Second ("Second ground", Color) = (0.5,0.4,0.3,1)
         _SecondPattern ("Second pattern", Float) = 11
         _Smoothness ("Smoothness", Range(0,1)) = 0.05
+        // Thin things such as rails dissolve this close to the lens, so they never hide the rider. 0 = never.
+        _NearFade ("Dissolve within, metres", Float) = 0
     }
     SubShader
     {
@@ -25,8 +27,15 @@ Shader "Gravity Debt/Facet"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseColor, _BaseMap_ST, _EmissionColor, _Second;
-            float _Pattern, _Scale, _Strength, _Smoothness, _SecondPattern;
+            float _Pattern, _Scale, _Strength, _Smoothness, _SecondPattern, _NearFade;
         CBUFFER_END
+        // w is the depth in metres. Every pass seen by the camera must drop the same pixels.
+        void Dissolve(float4 cs)
+        {
+            if (_NearFade <= 0) return;
+            float dither = frac(52.9829189 * frac(dot(floor(cs.xy), float2(0.06711056, 0.00583715))));
+            clip(saturate((cs.w - _NearFade * 0.6) / (_NearFade * 0.4)) - dither * 0.99 - 0.005);
+        }
         ENDHLSL
 
         Pass
@@ -231,6 +240,7 @@ Shader "Gravity Debt/Facet"
 
             half4 Frag(V i) : SV_Target
             {
+                Dissolve(i.cs);
                 float3 n = normalize(i.n);
                 float3 side = abs(n.y) > 0.75 ? float3(1,0,0) : normalize(cross(float3(0,1,0), n));
                 float3 rise = normalize(cross(n, side));
@@ -304,7 +314,7 @@ Shader "Gravity Debt/Facet"
             #pragma vertex Vert
             #pragma fragment Frag
             float4 Vert(float4 p : POSITION) : SV_POSITION { return TransformObjectToHClip(p.xyz); }
-            half Frag(float4 p : SV_POSITION) : SV_Target { return p.z; }
+            half Frag(float4 p : SV_POSITION) : SV_Target { Dissolve(p); return p.z; }
             ENDHLSL
         }
 
@@ -317,7 +327,7 @@ Shader "Gravity Debt/Facet"
             #pragma fragment Frag
             struct V { float4 cs : SV_POSITION; float3 n : TEXCOORD0; };
             V Vert(float4 p : POSITION, float3 n : NORMAL) { V o; o.cs = TransformObjectToHClip(p.xyz); o.n = TransformObjectToWorldNormal(n); return o; }
-            half4 Frag(V i) : SV_Target { return half4(normalize(i.n), 0); }
+            half4 Frag(V i) : SV_Target { Dissolve(i.cs); return half4(normalize(i.n), 0); }
             ENDHLSL
         }
     }

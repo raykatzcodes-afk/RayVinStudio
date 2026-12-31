@@ -214,16 +214,18 @@ namespace GravityDebt.World
                 }
             Sheets(at, z1, float.NaN, float.NaN);
 
-            // Sides and underside for physics: a plain slab.
+            // Sides and underside for physics: a slab that follows a pipe round, so nothing spans the open top.
+            var across = strip.Section == SectionKind.Pipe ? fine : new List<float> { -1f, 1f };
             var solid = SolidRows(m, strip, deck, z0, z1);
             for (int i = 1; i < solid.Count; i++)
             {
                 foreach (float side in new[] { -1f, 1f })
                     s.Solid.Quad(At(strip, solid[i - 1], side), At(strip, solid[i], side), At(strip, solid[i], side, SolidDepth), At(strip, solid[i - 1], side, SolidDepth), Vector3.right * side);
-                s.Solid.Quad(At(strip, solid[i - 1], -1f, SolidDepth), At(strip, solid[i], -1f, SolidDepth), At(strip, solid[i], 1f, SolidDepth), At(strip, solid[i - 1], 1f, SolidDepth), Vector3.down);
             }
-            s.Solid.Quad(At(strip, z0, -1f), At(strip, z0, 1f), At(strip, z0, 1f, SolidDepth), At(strip, z0, -1f, SolidDepth), Vector3.back);
-            s.Solid.Quad(At(strip, z1, -1f), At(strip, z1, 1f), At(strip, z1, 1f, SolidDepth), At(strip, z1, -1f, SolidDepth), Vector3.forward);
+            s.Solid.Sheet(solid.Count, across.Count, (r, c) => At(strip, solid[r], across[c], SolidDepth), true);
+            for (int c = 1; c < across.Count; c++)
+                foreach (float z in new[] { z0, z1 })
+                    s.Solid.Quad(At(strip, z, across[c - 1]), At(strip, z, across[c]), At(strip, z, across[c], SolidDepth), At(strip, z, across[c - 1], SolidDepth), z == z0 ? Vector3.back : Vector3.forward);
 
             if (m.Kind == ModuleKind.Rooftops && m.Look != Look.Earth) ShapeBuilding(s, m, strip, z0, z1);
             else if (m.Look == Look.Earth) ShapeBelly(s, m, strip, z0, z1);
@@ -256,15 +258,8 @@ namespace GravityDebt.World
                 Courses(wall, rows, z => At(strip, z, side), depth, timber || neon ? 1 : 4, Vector3.right * side);
             if (strip.Section == SectionKind.Pipe)
             {
-                // The underside follows the pipe. Its collider is flat from lip to lip though, so a lattice there shows
-                // the rider what they would bump into while letting the sky through.
                 var under = Columns(strip, 2f, 4);
                 wall.Sheet(rows.Count, under.Count, (r, c) => At(strip, rows[r], under[c], depth), true);
-                var lath = s.VisualOf(neon ? Surface.Glow : Surface.Timber);
-                foreach (float k in new[] { 0.2f, 0.4f, 0.6f, 0.8f })
-                    lath.Bar(rows.ConvertAll(z => Vector3.Lerp(At(strip, z, -1f, SolidDepth), At(strip, z, 1f, SolidDepth), k)), 0.035f);
-                for (int i = 1; i < rows.Count - 1; i++)
-                    if (At(strip, rows[i], 1f).y - strip.ProfileAt(rows[i]) > 3.5f) lath.Bar(new[] { At(strip, rows[i], -1f, SolidDepth), At(strip, rows[i], 1f, SolidDepth) }, 0.05f);
             }
             else wall.Sheet(rows.Count, 2, (r, c) => At(strip, rows[r], c * 2f - 1f, depth), true);
             CapEnds(wall, strip, z0, z1, depth);
