@@ -1,16 +1,18 @@
 # RayVinStudio
 
-A game made in Unity.
+**Gravity Debt**, an original skating roguelite made in Unity. The project is in [`GravityDebt/`](GravityDebt).
+
+## Start here
+- **New to the project:** [`docs/HANDOFF.md`](docs/HANDOFF.md) covers setup, how the game works, and running agents in REKIH.
+- **Agents:** [`AGENTS.md`](AGENTS.md)
+- **Who does what:** [`docs/PLAN.md`](docs/PLAN.md)
+- **The design:** [`GravityDebt/DESIGN.md`](GravityDebt/DESIGN.md)
 
 ## Getting started
-
-1. Install [Git LFS](https://git-lfs.com) and run `git lfs install` once. Art and audio are stored in LFS.
+1. Install [Git LFS](https://git-lfs.com) and run `git lfs install` once.
 2. Clone the repo: `git clone https://github.com/raykatzcodes-afk/RayVinStudio.git`
-3. Open the Unity project folder from Unity Hub, using the same editor version as everyone else
-   (see `ProjectSettings/ProjectVersion.txt` once the project is added).
+3. Add the `GravityDebt` folder in Unity Hub, with the editor version in `GravityDebt/ProjectSettings/ProjectVersion.txt`.
 
 ## Working together
-
-- Pull before you start, and work on a branch.
+- Start from fresh `main`, work on a branch, and open a pull request.
 - Always commit `.meta` files along with their assets.
-- Avoid editing the same scene or prefab at the same time. They are hard to merge.
