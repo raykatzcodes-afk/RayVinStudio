@@ -6,7 +6,6 @@ namespace GravityDebt.Hazards
     public static class BoosterLogic
     {
         public const float ReuseDelay = 1.2f, ChainWindow = 4f, TopLaunch = 34f;
-        const float Gravity = 9.81f;
 
         /// <summary>Down the track, leaning back to the middle for riders who enter off centre.</summary>
         public static Vector3 Aim(float x, float length)
@@ -19,8 +18,8 @@ namespace GravityDebt.Hazards
             Mathf.Max(now, Mathf.Min(TopLaunch, Mathf.Max(floor, now + gain)));
 
         /// <summary>Upward speed, cut back so that the flight at this ground speed comes down within room metres.</summary>
-        public static float Lift(float speed, float room, float wanted) =>
-            Mathf.Min(wanted, Gravity * Mathf.Max(0f, room) / (2f * Mathf.Max(1f, speed)));
+        public static float Lift(float speed, float room, float wanted, float gravity = 9.81f) =>
+            Mathf.Min(wanted, gravity * Mathf.Max(0f, room) / (2f * Mathf.Max(1f, speed)));
 
         /// <summary>Gates hit in a row: 1, 2, 3.</summary>
         public static float ChainFloor(int streak) => 13f + 4f * Mathf.Clamp(streak, 1, 3);

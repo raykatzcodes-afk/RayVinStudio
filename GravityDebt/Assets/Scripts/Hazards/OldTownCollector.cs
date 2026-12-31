@@ -6,7 +6,11 @@ namespace GravityDebt.Hazards
     /// <summary>The Old Town debt collector: a floating bailiff that locks its lunge target after a clear warning.</summary>
     public sealed class OldTownCollector
     {
-        public const float TelegraphSeconds = 0.82f, TelegraphRange = 9f, StrikeRange = 1.35f, GrindRange = 3.8f;
+        const float BasePushSpeed = 5.5f;
+        public const float TelegraphSeconds = 1.2f, StrikeRange = 1.35f, GrindRange = 3.8f;
+        public const float TelegraphRange = BasePushSpeed * TelegraphSeconds + StrikeRange;
+        public const float ChaseSpeed = 4f, StrikeSpeed = 7f;
+        public const float StrikeSeconds = TelegraphRange / StrikeSpeed;
         public const int GrindPassesToDefeat = 3;
         enum Phase { Chase, Warning, Strike, Cooldown, Defeated }
         readonly Transform root, rider;
@@ -68,7 +72,7 @@ namespace GravityDebt.Hazards
             switch (phase)
             {
                 case Phase.Chase:
-                    root.position = Vector3.MoveTowards(root.position, flatTarget, 7.5f * dt);
+                    root.position = Vector3.MoveTowards(root.position, flatTarget, ChaseSpeed * dt);
                     if (distance <= TelegraphRange) { phase = Phase.Warning; timer = TelegraphSeconds; target = flatTarget; }
                     break;
                 case Phase.Warning:
@@ -77,12 +81,12 @@ namespace GravityDebt.Hazards
                     {
                         phase = Phase.Strike;
                         strikeDirection = (target - root.position).sqrMagnitude > 0.1f ? (target - root.position).normalized : root.forward;
-                        timer = 0.42f;
+                        timer = StrikeSeconds;
                         hitThisStrike = false;
                     }
                     break;
                 case Phase.Strike:
-                    float step = 17f * dt;
+                    float step = StrikeSpeed * dt;
                     root.position += strikeDirection * step;
                     if (!hitThisStrike && board.State != RiderState.Airborne && board.State != RiderState.Gliding
                         && Vector3.Distance(root.position, feet + Vector3.up) <= StrikeRange)
@@ -118,6 +122,7 @@ namespace GravityDebt.Hazards
     public static class OldTownCollectorRules
     {
         public static bool HasJumpWindow(float reactionTime = 0.45f) => OldTownCollector.TelegraphSeconds > reactionTime;
+        public static bool CanMoveClear(float warningSeconds, float speed, float hitRadius) => warningSeconds * speed > hitRadius;
         public static bool AvoidedByVerticalRoute(RiderState state) => state == RiderState.Airborne || state == RiderState.Gliding;
         public static bool BeatenByGrind(RiderState state) => state == RiderState.Grinding;
         public static bool CanDefeatByGrind(int passes) => passes >= OldTownCollector.GrindPassesToDefeat;

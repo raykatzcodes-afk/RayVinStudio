@@ -8,7 +8,7 @@ namespace GravityDebt.World
         public static void Build(DistrictPlan plan, Biome biome, Transform parent)
         {
             RouteModule block = null;
-            foreach (var module in plan.Modules) if (module.Strips.Count >= 3) { block = module; break; }
+            foreach (var module in plan.Modules) if (module.HasOldTownBranches) { block = module; break; }
             if (block == null) return;
             float z = block.Length * 0.52f;
 

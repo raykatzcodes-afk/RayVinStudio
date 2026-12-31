@@ -6,12 +6,23 @@ namespace GravityDebt.World
     /// <summary>Optional roof and canal lines that peel off the safe street and rejoin it at every block.</summary>
     public static class OldTownRoutes
     {
+        public const float BaseAirTime = 0.58f, BaseJumpHeight = 0.36f, BasePushSpeed = 5.5f;
+        public const float CurrentAirTime = 0.96f, CurrentJumpHeight = 1.30f, CurrentPushSpeed = 13f;
+        public const float StreetGapSafety = 0.85f;
         // These are fractions of the lane width and the block length: every transition scales with its module.
         const float RouteHalf = 4.4f, Side = 0.9f, Height = 3.2f;
-        const float FadeIn = 0.22f, PlateauEnd = 0.72f;
+        const float FadeIn = 0.32f, PlateauEnd = 0.68f;
+
+        public static float FlatJumpRange(float fullPopTime, float pushSpeed) => fullPopTime * pushSpeed;
+
+        /// <summary>Use the smaller of today's and the proposed ordinary flat jump, then leave a safety margin.</summary>
+        public static float MainGapLimit(float safety = StreetGapSafety) =>
+            Mathf.Min(FlatJumpRange(BaseAirTime, BasePushSpeed), FlatJumpRange(CurrentAirTime, CurrentPushSpeed)) * safety;
 
         public static float RoofGap(float fullPopTime, float speed, float safety = 0.68f) =>
             fullPopTime * speed * safety;
+
+        public static float OptionalRoofGap() => RoofGap(CurrentAirTime, CurrentPushSpeed);
 
         public static void Apply(DistrictPlan plan)
         {
@@ -20,7 +31,9 @@ namespace GravityDebt.World
             int built = 0;
             foreach (var module in plan.Modules)
             {
-                if (module.IsHub || module.Length < 44f || module.Kind == ModuleKind.Spawn || module.Kind == ModuleKind.Exit) continue;
+                LowerStreetLedges(module);
+                if (module.IsHub || module.Strips.Count != 1 || module.Length < 44f
+                    || module.Kind == ModuleKind.Spawn || module.Kind == ModuleKind.Exit) continue;
                 if (!HasGentleStreetGrade(module)) continue;
                 AddBranches(module);
                 built++;
@@ -30,6 +43,17 @@ namespace GravityDebt.World
                 RouteModule next = LongestUnbranched(plan);
                 if (next == null) break;
                 AddBranches(next); built++;
+            }
+        }
+
+        static void LowerStreetLedges(RouteModule module)
+        {
+            float limit = BaseJumpHeight * 0.75f;
+            for (int i = 0; i < module.Features.Count; i++)
+            {
+                Feature f = module.Features[i];
+                if (f.Kind != FeatureKind.Ledge && f.Kind != FeatureKind.ManualPad) continue;
+                if (f.Height > limit) module.Features[i] = new Feature(f.Kind, f.X, f.Z, f.Length, f.Width, limit);
             }
         }
 
@@ -51,6 +75,7 @@ namespace GravityDebt.World
 
         static void AddBranches(RouteModule module)
         {
+            module.HasOldTownBranches = true;
             module.Strips.Add(Branch(module, Side, Height, true));
             module.Strips.Add(Branch(module, -Side, -Height * 0.82f, false));
             float z = module.Length * 0.34f;
@@ -70,7 +95,7 @@ namespace GravityDebt.World
             strip.Half = new Guide().Key(0f, module.EntryHalf * 0.5f).Key(up, RouteHalf).Key(length - down, RouteHalf).Key(length, module.ExitHalf * 0.5f);
 
             float gapStart = length * 0.43f;
-            float gapLength = Mathf.Min(RoofGap(0.72f, 13f), length * 0.08f);
+            float gapLength = Mathf.Min(OptionalRoofGap(), length * 0.08f);
             float gapEnd = gapStart + gapLength;
             float drop = roof ? 0.25f : 0f;
             if (roof) strip.Gaps.Add(new GapSpan(gapStart, gapLength, drop, 0f));

@@ -15,15 +15,16 @@ How to reach it: start a run in Bellwater Commons and continue to depth two. The
 Working looks like:
 - The street remains continuous from spawn to exit.
 - On long blocks, a roof line and a lower canal line rise off the street and reconnect at both ends.
-- The roof line has a gap derived from the two jump-time benchmarks and a higher coin line.
+- The street gap limit derives from `min(0.58 s × 5.5 m/s, 0.96 s × 13 m/s) × 0.85`. The roof gap is optional and derives from the current envelope.
 - The district has a gate to ride through, a moving cart, a swinging bell, washing, a rocking drawbridge, and distinct warm roof and cool canal lights.
 - The collector follows the rider, flashes before its locked lunge, can be avoided with a jump, and can be defeated with three grind passes.
 
-Tests:
+Tests added (not yet executed because Unity batch mode could not initialize its licensing service):
 - `OldTownRoutesTests.OldTownAlwaysFollowsBellwaterAtDepthTwo`
 - `OldTownRoutesTests.EveryStreetRoofAndCanalBranchReconnectsToTheExitRoute`
 - `OldTownRoutesTests.AllMainAndRoofGapsFitBothSkaterJumpBenchmarks`
 - `OldTownCollectorTests.AttackWarningLeavesTimeToChooseAnEscape`
 - `OldTownCollectorTests.JumpAndGrindAreBothExplicitWaysToReadTheEncounter`
+- `PassAndBoostTests.LiftAcceptsGravityAndKeepsTheCurrentDefault`
 
-Proof requested: five moving chase-camera screenshots in `GravityDebt/Builds/heights-proof` (street, roof, canal, collector warning, collector defeated). None were captured: Unity batch mode stopped before tests or build because it could not initialize its licensing service. No Unity log is kept in this branch.
+Proof requested: five moving chase-camera screenshots in `GravityDebt/Builds/heights-proof` (street, roof, canal, collector warning, collector defeated). None were captured because Unity batch mode stopped before tests or build. No Unity log is kept in this branch.
