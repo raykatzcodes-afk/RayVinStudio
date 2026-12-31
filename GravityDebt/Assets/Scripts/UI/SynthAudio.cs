@@ -62,6 +62,11 @@ namespace GravityDebt.UI
             return audio;
         }
 
+        /// <summary>Riding outside a run, in the test park.</summary>
+        public bool FreeRide { get; set; }
+
+        bool Riding => phase == RunPhase.Riding || FreeRide;
+
         public void SetRider(IRider newRider)
         {
             rider = newRider;
@@ -204,7 +209,7 @@ namespace GravityDebt.UI
 
         void OnPopped()
         {
-            if (phase == RunPhase.Riding) Play(pop, rider?.Stats != null && rider.Stats.Tier >= BoardTier.Hoverboard ? 0.35f : 0.6f);
+            if (Riding) Play(pop, rider?.Stats != null && rider.Stats.Tier >= BoardTier.Hoverboard ? 0.35f : 0.6f);
         }
 
         void OnBailed() => Play(bail, 0.7f);
@@ -286,7 +291,7 @@ namespace GravityDebt.UI
         void UpdateRider(float dt)
         {
             float rollLevel = 0f, hoverLevel = 0f, windLevel = 0f, grindLevel = 0f, thrustLevel = 0f;
-            bool live = phase == RunPhase.Riding && Time.timeScale > 0f && UiFactory.Alive(rider);
+            bool live = Riding && Time.timeScale > 0f && UiFactory.Alive(rider);
             if (live)
             {
                 RiderState state = rider.State;
@@ -382,7 +387,7 @@ namespace GravityDebt.UI
         /// <summary>Plays the place's phrase over the pad, on the audio clock so frame rate cannot make it stumble.</summary>
         void UpdatePhrase(float dt)
         {
-            bool riding = phase == RunPhase.Riding && Time.timeScale > 0f;
+            bool riding = Riding && Time.timeScale > 0f;
             phraseLevel = Mathf.MoveTowards(phraseLevel, riding ? 1f : phase == RunPhase.Menu ? 0.5f : 0.25f, dt);
             double now = AudioSettings.dspTime;
             // After a pause, a hitch or a lost focus, carry on from here and do not rush to catch up.

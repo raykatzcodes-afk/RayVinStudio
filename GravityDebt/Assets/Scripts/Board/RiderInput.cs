@@ -52,9 +52,13 @@ namespace GravityDebt.Board
 
         InputAction stick, keys, flickStick, arrows, popKey, crouchKey, nollieKey, scoopKey;
         Hold pushRight, pushLeft, brake, grabLeft, grabRight, boost, glide, reset;
+        float lastFed;
         bool listening = true, hasFlick, hasRefinement;
         Flick flick;
         FlipType refinement;
+
+        /// <summary>When the stick made the latest flick, on the Time.realtimeSinceStartup clock.</summary>
+        public float FlickAt { get; private set; }
 
         /// <summary>In the air a flick needs no load. Set by the rider after every step.</summary>
         public bool Airborne { get; set; }
@@ -114,6 +118,7 @@ namespace GravityDebt.Board
         {
             recognizer.Sensitivity = GameSettings.FlickSensitivity;
             recognizer.Goofy = GameSettings.Goofy;
+            lastFed = at;
             if (recognizer.Feed(value, at, Airborne, out Flick made)) Store(made);
         }
 
@@ -132,6 +137,7 @@ namespace GravityDebt.Board
             int x = arrow.x > 0.3f ? 1 : arrow.x < -0.3f ? -1 : 0, y = arrow.y > 0.3f ? 1 : arrow.y < -0.3f ? -1 : 0;
             if (GameSettings.Goofy) x = -x;
             // A tap of Space between two frames still counts as a pop.
+            lastFed = now;
             bool space = popKey.IsPressed() || popKey.WasPressedThisFrame();
             if (keyFlicks.Feed(x, y, space, nollieKey.IsPressed(), scoopKey.IsPressed(), Airborne, now, out Flick made)) Store(made);
         }
@@ -141,6 +147,7 @@ namespace GravityDebt.Board
             if (!value.Refines)
             {
                 flick = value;
+                FlickAt = lastFed;
                 hasFlick = true;
                 hasRefinement = false;
             }

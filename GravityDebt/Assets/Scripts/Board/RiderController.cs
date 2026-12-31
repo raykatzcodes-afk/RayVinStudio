@@ -20,6 +20,8 @@ namespace GravityDebt.Board
         public BasePhysics Base => basis;
         /// <summary>What the base has become with every modifier that is on now.</summary>
         public RideNumbers Ride => ride;
+        /// <summary>The last popped jump that came back down on its wheels.</summary>
+        public JumpReport LastJump { get; private set; }
         public IReadOnlyList<RideModifier> Modifiers => modifiers.Active;
 
         /// <summary>Falling below this counts as a bail. Set from LevelInfo.KillHeight for every level.</summary>
@@ -416,6 +418,13 @@ namespace GravityDebt.Board
                 VerticalSpeed = velocity.y,
                 Facing = facing
             });
+        }
+
+        void LateUpdate()
+        {
+            if (!awaitingPicture) return;
+            awaitingPicture = false;
+            thisJump.InputDelay = Time.realtimeSinceStartup - input.FlickAt;
         }
 
         void RaiseTrickStarted(string name) => GameEvents.RaiseTrickStarted(RideNames.Show(name, stats.Class));

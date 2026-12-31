@@ -16,6 +16,7 @@ namespace GravityDebt.Board
         }
 
         Vector3 groundNormal = Vector3.up;
+        Vector3 leadNormal = Vector3.up;    // under the wheels in front, on the last step they touched
         float curvature;        // 1/m, positive in a hollow such as a quarter pipe
         float pushPhase;
         bool pushing, pushLeftFoot, sliding;
@@ -30,7 +31,7 @@ namespace GravityDebt.Board
 
         void ResetGround()
         {
-            groundNormal = Vector3.up;
+            groundNormal = leadNormal = Vector3.up;
             curvature = 0f;
             pushPhase = 0f;
             pushing = sliding = manualBlocked = false;
@@ -118,9 +119,11 @@ namespace GravityDebt.Board
 
             if (LaunchesOffCrest(ground, flow, speed) || (n.y < -0.05f && speed < Tuning.InvertedMinSpeed))
             {
+                if (Tuning.LipByFrontWheels && leadNormal.y < groundNormal.y) groundNormal = leadNormal;
                 LeaveGround();
                 return;
             }
+            if ((facing > 0 ? ground.FrontCount : ground.RearCount) > 0) leadNormal = facing > 0 ? ground.FrontNormal : ground.RearNormal;
 
             float bend = speed > 1f ? -Vector3.Dot(flow / speed, n - groundNormal) / (speed * dt) : 0f;
             curvature = Mathf.Lerp(curvature, Mathf.Clamp(bend, -2f, 2f), 1f - Mathf.Exp(-8f * dt));

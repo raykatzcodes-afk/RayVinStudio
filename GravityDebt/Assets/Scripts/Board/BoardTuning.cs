@@ -51,6 +51,7 @@ namespace GravityDebt.Board
         public float CoyoteTime = 0.18f;
         public float PopBuffer = 0.25f;          // no shorter than the quickest flip, so a late flick always does something
         public float VertNormalY = 0.4f;        // steeper launch surfaces send you straight up
+        public bool LipByFrontWheels = false;   // judge that by the wheels that lead over the lip, not by all four
         public float VertDrift = 0.35f;         // m/s away from the wall, so you come back onto it
         public float AirPitchMax = 18f;
         public float SpinDeadZone = 0.25f;      // less steering than this only drifts

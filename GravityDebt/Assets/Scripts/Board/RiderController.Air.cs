@@ -20,6 +20,9 @@ namespace GravityDebt.Board
         bool flickQueued;                   // and whether it went into the queue
         GrabType heldGrab;
         float takeoffFall;                  // how fast the slope we popped from was already dropping, 0 or below
+        JumpReport thisJump;
+        float jumpedFrom;
+        bool awaitingPicture;
         Vector3 legPush;                    // m/s^2 left from the legs while they are still pushing off
         float pushingOff;                   // s left of it
         int straightenTo;                   // coming off a slide: 1 turns back nose first, -1 tail first, 0 nothing to do
@@ -50,6 +53,9 @@ namespace GravityDebt.Board
             if (Tuning.PopTime <= 0f) velocity += direction * kick;
             BeginAir(true, flick);
             if (Tuning.PopTime > 0f) PushOff(direction, kick);
+            thisJump = new JumpReport { Strength = PopMath.Strength(flick, Tuning) };
+            jumpedFrom = body.position.y;
+            awaitingPicture = true;
             GameEvents.RaisePopped();
             takeoffFall = Mathf.Min(0f, rolling.y);
         }
@@ -111,6 +117,7 @@ namespace GravityDebt.Board
         void StepAir(float dt)
         {
             airTime += dt;
+            thisJump.Height = Mathf.Max(thisJump.Height, body.position.y - jumpedFrom);
             groundCooldown -= dt;
             if (bufferedAge < float.MaxValue) bufferedAge += dt;
             if (sinceFlick < float.MaxValue) sinceFlick += dt;
@@ -392,10 +399,16 @@ namespace GravityDebt.Board
                 return;
             }
 
+            if (popped)
+            {
+                thisJump.AirTime = airTime;
+                thisJump.LandingSpeed = landing.ImpactSpeed;
+                LastJump = thisJump;
+            }
             if (flip.Active) FinishFlip();      // close enough to catch
             velocity = flow * (verdict.Grade == LandingGrade.Sketchy ? Tuning.SketchySpeedKeep : 1f);
             facing = Vector3.Dot(nose, flow) >= 0f ? 1 : -1;
-            groundNormal = normal;
+            groundNormal = leadNormal = normal;
             curvature = 0f;
             heldGrab = GrabType.None;
             queued = FlipType.None;

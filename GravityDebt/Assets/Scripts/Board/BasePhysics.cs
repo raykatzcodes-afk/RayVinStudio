@@ -2,6 +2,21 @@ using GravityDebt.Core;
 
 namespace GravityDebt.Board
 {
+    /// <summary>What the last jump measured.</summary>
+    public struct JumpReport
+    {
+        /// <summary>Highest point above the take-off, metres.</summary>
+        public float Height;
+        /// <summary>From the flick to the wheels touching, seconds.</summary>
+        public float AirTime;
+        /// <summary>Speed into the ground, m/s.</summary>
+        public float LandingSpeed;
+        /// <summary>From the device reporting the flick to the first picture with the jump in it, seconds.</summary>
+        public float InputDelay;
+        /// <summary>0..1, how good the flick was.</summary>
+        public float Strength;
+    }
+
     /// <summary>How a base is shown: body, board and camera. None of it feeds back into physics.</summary>
     public sealed class RideLook
     {
@@ -74,6 +89,8 @@ namespace GravityDebt.Board
             t.HighSpeedTurn = 1f;               // TurnG does this job
             t.CarveLoss = 0.03f;
             t.CrouchRate = 11f;
+            t.VertNormalY = 0.5f;               // a quarter pipe 60 degrees steep at the lip already sends you back onto it
+            t.LipByFrontWheels = true;
             t.StickDistance = 0.14f;
             t.CrestLaunchSpeed = 3.5f;
             t.SettleTime = 0.07f;

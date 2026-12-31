@@ -25,6 +25,7 @@ namespace GravityDebt.App
         HazardDirector hazards;
         GameUi ui;
         SynthAudio sound;
+        TuningPanel tuning;
         bool shopOpen;
         RiderClass selectedClass = RiderClass.Skater;
 
@@ -32,6 +33,9 @@ namespace GravityDebt.App
         public RiderController Rider { get; private set; }
         public LevelInfo Level { get; private set; }
         public HazardDirector Hazards => hazards;
+        public TuningPanel Tuning => tuning;
+        /// <summary>Free riding in the test park. Development builds only.</summary>
+        public bool InPark { get; private set; }
 
         void Awake()
         {
@@ -65,6 +69,42 @@ namespace GravityDebt.App
             WearStyle();
             ApplyDisplay();
             OnPhase(Director.Phase);
+            if (!Debug.isDebugBuild) return;
+            tuning = TuningPanel.Create(Rider);
+            if (!Application.isEditor) EnterPark();     // playtest builds open here
+        }
+
+        public void EnterPark()
+        {
+            if (InPark) return;
+            if (Director.Phase != RunPhase.Menu) Director.ReturnToMenu();
+            hazards.Clear();
+            level.gameObject.SetActive(false);
+            Destroy(level.gameObject);
+            level = TestPark.Build();
+            Physics.SyncTransforms();
+            InPark = true;
+            ui.gameObject.SetActive(false);
+            sound.FreeRide = true;
+            Rider.SetRideKind(RideKind.Street);
+            ApplySelectedStats(BoardStats.Default());
+            Rider.KillHeight = TestPark.KillHeight;
+            Rider.Respawn(TestPark.Start, Quaternion.identity);
+            Rider.InputEnabled = true;
+            chase.Snap();
+            tuning.SetNote("TEST PARK    F1 tuning    F2 to the game    Y or R start over    M sound");
+        }
+
+        public void LeavePark()
+        {
+            if (!InPark) return;
+            InPark = false;
+            sound.FreeRide = false;
+            ui.gameObject.SetActive(true);
+            BuildDistrict(MenuSeed, 1, BoardTier.Skateboard);
+            ApplySelectedStats(Director.Stats);
+            OnPhase(Director.Phase);
+            tuning.SetNote("");
         }
 
         void OnDestroy()
@@ -81,8 +121,11 @@ namespace GravityDebt.App
         void Update()
         {
             // Long descents: a fall counts by how far below the nearby route it is.
-            Rider.KillHeight = generator.KillHeightAt(Rider.Transform.position);
-            if (Keyboard.current == null || !Keyboard.current.mKey.wasPressedThisFrame) return;
+            if (!InPark) Rider.KillHeight = generator.KillHeightAt(Rider.Transform.position);
+            if (Keyboard.current == null) return;
+            if (tuning != null && Keyboard.current.f1Key.wasPressedThisFrame) tuning.Toggle();
+            if (tuning != null && Keyboard.current.f2Key.wasPressedThisFrame) { if (InPark) LeavePark(); else EnterPark(); }
+            if (!Keyboard.current.mKey.wasPressedThisFrame) return;
             GameSettings.Muted = !GameSettings.Muted;
             GameSettings.Apply();
         }
