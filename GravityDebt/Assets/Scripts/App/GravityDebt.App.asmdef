@@ -1,0 +1,6 @@
+{
+  "name": "GravityDebt.App",
+  "rootNamespace": "GravityDebt.App",
+  "references": ["GravityDebt.Core", "GravityDebt.Board", "GravityDebt.World", "GravityDebt.Run", "GravityDebt.UI", "Unity.InputSystem"],
+  "autoReferenced": true
+}

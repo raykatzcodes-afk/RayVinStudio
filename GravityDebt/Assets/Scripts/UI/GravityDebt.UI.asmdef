@@ -1,0 +1,6 @@
+{
+  "name": "GravityDebt.UI",
+  "rootNamespace": "GravityDebt.UI",
+  "references": ["GravityDebt.Core", "Unity.InputSystem", "UnityEngine.UI"],
+  "autoReferenced": true
+}

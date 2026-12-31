@@ -1,0 +1,6 @@
+{
+  "name": "GravityDebt.Core",
+  "rootNamespace": "GravityDebt.Core",
+  "references": [],
+  "autoReferenced": true
+}
