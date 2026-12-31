@@ -82,7 +82,52 @@ namespace GravityDebt.World
                 total += builder.Triangles - start;
             }
             scene.Near.RemoveAll(b => b.IsEmpty);
+            if (biome.Id == StarterTownMap.BiomeId) DressLandmarks(scene, plan, seed, plots);
             return scene;
+        }
+
+        /// <summary>Anchors the starter map's named places to evenly spaced, clear plots beside the route.</summary>
+        static void DressLandmarks(BiomeScenery scene, DistrictPlan plan, int seed, List<Disc> plots)
+        {
+            if (plan.Modules.Count == 0) return;
+            var rng = new System.Random(LayoutPlanner.MixSeed(seed, plan.Depth, plan.Tier, 0x4b31));
+            var builder = new PropBuilder(rng);
+            foreach (var landmark in StarterTownMap.Landmarks)
+            {
+                int index = Mathf.Clamp(Mathf.RoundToInt(landmark.Along * (plan.Modules.Count - 1)), 0, plan.Modules.Count - 1);
+                RouteModule module = plan.Modules[index];
+                float z = module.Length * 0.5f;
+                var recipe = PropRecipes.Find(landmark.Recipe);
+                if (recipe == null) continue;
+                float radius = Mathf.Max(3.5f, recipe.Radius + 1f);
+                Vector3 at = default;
+                int placedSide = landmark.Side;
+                bool found = false;
+                foreach (int side in new[] { landmark.Side, -landmark.Side })
+                {
+                    foreach (float extra in new[] { 2.5f, 7f, 13f })
+                    {
+                        at = module.ToDistrict(new Vector3(side * (module.ReachAt(z) + Margin + radius + extra), module.HeightAt(z) - 1.2f, z));
+                        if (Room(plan, at.x, at.z) < radius || Overlaps(plots, at, radius)) continue;
+                        placedSide = side;
+                        found = true;
+                        break;
+                    }
+                    if (found) break;
+                }
+                if (!found) continue;
+                plots.Add(new Disc(at.x, at.z, radius));
+
+                float yaw = module.Yaw + module.HeadingAt(z) + (placedSide < 0 ? -90f : 90f);
+                builder.At(at.x, at.y, at.z, yaw, 1f, () =>
+                {
+                    builder.Islet(radius, radius * 0.72f);
+                    if (recipe.Name == "boat") builder.Plate(Swatch.Water, 0f, -0.14f, 0f, radius * 0.64f, 8);
+                    builder.At(0f, -0.04f, 0f, 0f, 0.95f, () => recipe.Draw(builder));
+                });
+                scene.Used.Add(landmark.Name);
+            }
+            if (!builder.IsEmpty) scene.Near.Add(builder);
         }
 
         static void DressModule(BiomeScenery scene, PropBuilder k, DistrictPlan plan, RouteModule m, List<Disc> plots,

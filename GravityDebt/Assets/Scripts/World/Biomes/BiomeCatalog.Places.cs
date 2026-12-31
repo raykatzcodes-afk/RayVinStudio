@@ -186,6 +186,10 @@ namespace GravityDebt.World
             Add("chiselmark-quarry", "Chiselmark Quarry", Street, Canyon, W.None, 1, 8, 0f,
                 "4898dc a0cce4 fff2d4 b4a684 ece4d0 7c7c84 dc6c1c 8c8070 48a4b4", 44, 65, 0.0022f,
                 "c0b49c 74543a 7c9c50 d8a848 945440 ffe49c", "mesas+steps", 66, "cutstone", "quarryhoist", "scaffold", "slabstack", "cart", "barrels", "pebbles", "tuft");
+            Add("bellwater-commons", "Bellwater Commons", Street, City, W.None, 1, 1, 0.12f,
+                "579bd8 a9d8ed fff0ca 86a85c c6b58b 747c82 b94e39 817c70 3f9db0", 54, -28, 0.0018f,
+                "aaa49a 76553a 639448 e2b64d 875148 ffe49c", "gables+spires", 62,
+                "palisade", "roundhouse", "cottage", "crookhouse", "stall", "well", "windmill", "lookout", "boat", "pilings", "cart", "barrels", "crates", "haystack", "fence", "crops", "signpost", "lantern", "pennant", "tuft", "broadleaf");
         }
     }
 }

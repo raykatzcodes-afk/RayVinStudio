@@ -103,7 +103,8 @@ namespace GravityDebt.App
                 Destroy(level.gameObject);
             }
             level = new GameObject("District").transform;
-            Level = generator.Build(seed, depth, tier, level);
+            Biome place = depth == 1 ? BiomeCatalog.Find(StarterTownMap.BiomeId) : null;
+            Level = place == null ? generator.Build(seed, depth, tier, level) : generator.Build(seed, depth, tier, place, level);
             Physics.SyncTransforms();
 
             Rider.SetRideKind(Level.RideKind);
