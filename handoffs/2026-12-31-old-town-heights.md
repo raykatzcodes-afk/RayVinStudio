@@ -19,7 +19,7 @@ Proof (tests run, clip or screenshots):
 - Requested Unity tests were started twice but did not execute. Unity batch mode could not connect to its licensing service and exited before tests. No test result XML was produced.
 - No player build or playtest happened; the five requested chase-camera screenshots are missing. See the proof report.
 
-Numbers changed (old -> new): no Board/Core feel defaults changed. The roof gap is computed as `0.72 s × 13 m/s × 0.68` (6.36 m before the module-length cap); the tests compare it and all generated gaps against both 0.96 s and 0.72 s at 13 m/s.
+Numbers changed (old -> new): no Board/Core feel defaults changed. The roof gap is computed as `0.72 s x 13 m/s x 0.68` (6.36 m before the module-length cap); the tests compare it and all generated gaps against both 0.96 s and 0.72 s at 13 m/s.
 
 Not done or not checked:
 - The complete EditMode/PlayMode suites, player build, actual route reachability in physics, camera framing, and encounter timing remain unverified in a running game.
