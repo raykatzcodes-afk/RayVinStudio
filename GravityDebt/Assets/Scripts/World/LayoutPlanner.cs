@@ -99,7 +99,11 @@ namespace GravityDebt.World
             for (int attempt = 0; attempt < Attempts; attempt++)
             {
                 var random = new System.Random(MixSeed(seed, depth, tier, (int)style * 1000 + attempt));
-                if (new Planner(random, depth, tier, style).TryRun(out var plan)) return plan;
+                if (new Planner(random, depth, tier, style).TryRun(out var plan))
+                {
+                    if (depth == 2 && style == CourseStyle.City) OldTownRoutes.Apply(plan);
+                    return plan;
+                }
             }
             throw new InvalidOperationException($"No route for seed {seed}, depth {depth}, {tier}, {style}");
         }
