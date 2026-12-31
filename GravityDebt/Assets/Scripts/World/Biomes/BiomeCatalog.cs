@@ -59,15 +59,14 @@ namespace GravityDebt.World
         public static Biome Pick(int seed, int depth, BoardTier tier)
         {
             depth = Mathf.Clamp(depth, 1, 8);
-            if (depth == 2) return Find("old-town-heights");
             var rng = new System.Random(LayoutPlanner.MixSeed(seed, 0, BoardTier.Skateboard));
             var used = new HashSet<Biome>();
             Biome last = null;
             for (int d = 1; d <= depth; d++)
             {
                 var choices = all.FindAll(b => b.MinDepth <= d && b.MaxDepth >= d && !used.Contains(b) && (last == null || b.Style != last.Style));
-                // Every run sets out from the same town.
-                last = d == 1 ? Find(StarterTownMap.BiomeId) : choices[rng.Next(choices.Count)];
+                // Every run sets out from the same town and climbs to the same old quarter.
+                last = d == 1 ? Find(StarterTownMap.BiomeId) : d == 2 ? Find("old-town-heights") : choices[rng.Next(choices.Count)];
                 used.Add(last);
             }
             return last;
