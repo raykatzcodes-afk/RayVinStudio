@@ -28,7 +28,7 @@ public sealed class FeelMeasureTests
     {
         public struct Frame
         {
-            public float Time, Yaw, Lean, Squash;
+            public float Time, Yaw, Lean, Squash, Tip;
             public Vector3 At, Nose, Velocity, Eye;
             public RiderState State;
         }
@@ -38,6 +38,7 @@ public sealed class FeelMeasureTests
         public BoardVisual Look;
         // Only the drawn pose knows these, and nothing in the game needs them.
         static readonly FieldInfo lean = typeof(BoardVisual).GetField("leanNow", BindingFlags.NonPublic | BindingFlags.Instance);
+        static readonly FieldInfo pivot = typeof(BoardVisual).GetField("boardPivot", BindingFlags.NonPublic | BindingFlags.Instance);
         static readonly FieldInfo squash = typeof(BoardVisual).GetField("squash", BindingFlags.NonPublic | BindingFlags.Instance);
         public readonly List<Frame> Frames = new List<Frame>();
         public int Steps;
@@ -48,7 +49,8 @@ public sealed class FeelMeasureTests
         {
             Time = Time.time, At = Rider.transform.position, Nose = Rider.transform.forward, Velocity = Rider.Velocity,
             State = Rider.State, Eye = Eye.position, Yaw = Eye.eulerAngles.y,
-            Lean = (float)lean.GetValue(Look), Squash = (float)squash.GetValue(Look)
+            Lean = (float)lean.GetValue(Look), Squash = (float)squash.GetValue(Look),
+            Tip = Quaternion.Angle(Quaternion.identity, ((Transform)pivot.GetValue(Look)).localRotation)
         });
     }
 
@@ -123,7 +125,14 @@ public sealed class FeelMeasureTests
         film.Frames.Clear();
     }
 
-    static void Say(string what, float value, string unit) => Debug.Log("FEEL " + what + ": " + value.ToString("0.000") + " " + unit);
+    static string label;
+    static readonly Dictionary<string, float> said = new Dictionary<string, float>();
+    static void Say(string what, float value, string unit)
+    {
+        said[what] = value;
+        Debug.Log("FEEL " + label + "| " + what + ": " + value.ToString("0.000") + " " + unit);
+    }
+
 
     static float Median(List<float> all) { var s = all.OrderBy(v => v).ToList(); return s.Count == 0 ? float.NaN : s[s.Count / 2]; }
 
@@ -155,10 +164,12 @@ public sealed class FeelMeasureTests
         // ---- Input to screen
         yield return Delay("Steer", 8f, () => Pad(Vector2.right), (a, f) => Vector3.Angle(a.Nose, f.Nose) > 1f);
         var pops = new List<float>();
+        var tips = new List<float>();
         var airs = new List<float>();
         var tops = new List<float>();
         var falls = new List<float>();
         var rises = new List<float>();
+        var pulls = new List<float>();
         var lefts = new List<float>();
         for (int i = 0; i < 8; i++)
         {
@@ -171,6 +182,8 @@ public sealed class FeelMeasureTests
             yield return new WaitForSeconds(0.06f);
             Pad();
             yield return new WaitForSeconds(1.2f);
+            // The tail cracking down is what the eye catches first.
+            tips.Add((film.Frames.First(f => f.Tip > 4f).Time - at) * 1000f);
             float up = -1f, left = -1f, down = -1f, top = 0f, fall = 0f;
             foreach (var f in film.Frames)
             {
@@ -185,17 +198,23 @@ public sealed class FeelMeasureTests
             airs.Add(down - left);
             tops.Add(top);
             falls.Add(-fall);
+            // The pull on the way down, from two moments of the fall.
+            var drop = film.Frames.Where(f => f.Time < down && f.State == RiderState.Airborne && f.Velocity.y < -0.3f).ToList();
+            pulls.Add((drop[0].Velocity.y - drop[drop.Count - 1].Velocity.y) / (drop[drop.Count - 1].Time - drop[0].Time));
             rises.Add(film.Frames.First(f => f.At.y - Base.y >= top - 0.005f).Time - left);
             lefts.Add(film.Frames.Max(f => f.At.y - f.Eye.y) - (film.Frames[0].At.y - film.Frames[0].Eye.y));
         }
-        Say("Pop shows after, median", Median(pops), "ms");
-        Say("Pop shows after, worst", pops.Max(), "ms");
+        Say("Board tail moves after, median", Median(tips), "ms");
+        Say("Board tail moves after, worst", tips.Max(), "ms");
+        Say("Pop lifts 3 cm after, median", Median(pops), "ms");
+        Say("Pop lifts 3 cm after, worst", pops.Max(), "ms");
         Say("Ollie air time", Median(airs), "s");
         Say("Ollie height", Median(tops), "m");
         Say("Ollie landing speed", Median(falls), "m/s");
+        Say("Falling speed-up", Median(pulls), "m/s^2");
         Say("Ollie time to the top", Median(rises), "s");
         Say("Ollie rises in the picture by", Median(lefts), "m, the camera follows the rest");
-        yield return Delay("Push", 5f, () => Pad(default, default, GamepadButton.South), (a, f) => f.Velocity.z > a.Velocity.z + 0.15f);
+        yield return Delay("Push", app.Rider.Base.Cruise * 0.38f, () => Pad(default, default, GamepadButton.South), (a, f) => f.Velocity.z > a.Velocity.z + 0.15f);
         yield return Delay("Brake", 10f, () => Pad(default, default, GamepadButton.East), (a, f) => f.Velocity.z < a.Velocity.z - 0.25f);
 
         // ---- Steering: how long until the turn is at full strength, and until it has stopped
@@ -255,6 +274,10 @@ public sealed class FeelMeasureTests
         Pad(default, default, GamepadButton.South);
         yield return new WaitForSeconds(2f);
         Say("Pushing 2 s from standing gives", app.Rider.Velocity.magnitude, "m/s");
+        yield return new WaitForSeconds(label == "Base" ? 6f : 14f);
+        film.Frames.Clear();
+        yield return new WaitForSeconds(1.6f);
+        Say("Pushing for good settles at", film.Frames.Average(f => f.Velocity.magnitude), "m/s");
         yield return Roll(10f);
         Pad(default, default, GamepadButton.East);
         float brakedAt = Time.time;
@@ -321,10 +344,12 @@ public sealed class FeelMeasureTests
             speeds.Add((all[i].At - all[i - 1].At).magnitude / Mathf.Max(1e-5f, all[i].Time - all[i - 1].Time));
             gaps.Add(Vector3.Dot(all[i].At - all[i].Eye, Vector3.forward));
         }
-        float mean = speeds.Average();
-        Say("Drawn speed wobble", Mathf.Sqrt(speeds.Average(v => (v - mean) * (v - mean))) / mean * 100f, "% of speed");
+        // From one frame to the next, so that slowly losing speed does not count as a wobble.
+        float shake = 0f, slip = 0f;
+        for (int i = 1; i < speeds.Count; i++) { shake += Mathf.Abs(speeds[i] - speeds[i - 1]); slip = Mathf.Max(slip, Mathf.Abs(gaps[i] - gaps[i - 1])); }
+        Say("Drawn speed wobble", shake / (speeds.Count - 1) / speeds.Average() * 100f, "% of speed a frame");
         Say("Camera gap", gaps.Average(), "m");
-        Say("Camera gap wobble", (gaps.Max() - gaps.Min()) * 1000f, "mm");
+        Say("Camera gap wobble, worst", slip * 1000f, "mm a frame");
         Say("Drawn board is behind physics by", Vector3.Dot(app.Rider.GetComponent<Rigidbody>().position - app.Rider.transform.position, Vector3.forward) / 10f * 1000f, "ms");
 
         // ---- Camera on a sudden start: how long it takes to catch up
@@ -336,10 +361,40 @@ public sealed class FeelMeasureTests
         Say("Camera falls back at most", film.Frames.Max(f => Vector3.Dot(f.At - f.Eye, Vector3.forward)) - rest, "m");
     }
 
+    static readonly string[] Bases = { "Base", "Arcade" };
+
     [UnityTest]
-    public IEnumerator MeasureTheRide()
+    public IEnumerator MeasureTheRide([ValueSource(nameof(Bases))] string name)
     {
+        app.Rider.SetBase(name == "Base" ? BasePhysics.Real() : BasePhysics.Arcade());
+        label = name;
+        said.Clear();
         yield return Ride();
         Assert.IsTrue(app.Rider.State != RiderState.Bailed);
+        if (name != "Base")
+        {
+            // Kept as it was in v5, to compare with.
+            Assert.That(said["Ollie height"], Is.InRange(1.30f, 1.40f));
+            Assert.That(said["Ollie air time"], Is.InRange(0.94f, 0.98f));
+            Assert.That(said["Pushing for good settles at"], Is.InRange(12f, 13f));
+            yield break;
+        }
+        // The locked base. Changing one of these is Ray's decision, not a fix for a failing test.
+        var off = new System.Text.StringBuilder();
+        void In(string what, float least, float most) { if (!(said[what] >= least && said[what] <= most)) off.AppendLine(what + ": " + said[what] + ", wanted " + least + " to " + most); }
+        In("Ollie height", 0.36f, 0.38f + 0.005f);
+        In("Ollie air time", 0.575f, 0.605f);
+        In("Falling speed-up", 10.4f, 11f);
+        In("Pushing for good settles at", 5.3f, 5.7f);
+        In("Physics steps a second", 60f, 130f);
+        // Drawn at 120 frames a second, from the controller's report to the picture.
+        In("Board tail moves after, worst", 0f, 25f);
+        In("Push shows after, worst", 0f, 45f);
+        In("Steer shows after, worst", 0f, 55f);
+        In("Brake shows after, worst", 0f, 55f);
+        In("Body at 50% of its lean after", 0f, 100f);
+        In("After landing, path follows fully after", 0f, 120f);
+        In("Carve at 7: board points off its path by", 0f, 3f);
+        Assert.IsEmpty(off.ToString());
     }
 }

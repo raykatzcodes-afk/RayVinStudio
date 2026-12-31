@@ -20,6 +20,8 @@ namespace GravityDebt.Board
         bool flickQueued;                   // and whether it went into the queue
         GrabType heldGrab;
         float takeoffFall;                  // how fast the slope we popped from was already dropping, 0 or below
+        Vector3 legPush;                    // m/s^2 left from the legs while they are still pushing off
+        float pushingOff;                   // s left of it
         int straightenTo;                   // coming off a slide: 1 turns back nose first, -1 tail first, 0 nothing to do
 
         void ResetAir()
@@ -32,7 +34,8 @@ namespace GravityDebt.Board
             queued = FlipType.None;
             sinceFlick = float.MaxValue;
             heldGrab = GrabType.None;
-            takeoffFall = 0f;
+            takeoffFall = pushingOff = 0f;
+            legPush = Vector3.zero;
             straightenTo = 0;
         }
 
@@ -41,9 +44,22 @@ namespace GravityDebt.Board
             Vector3 n = groundNormal;
             Vector3 direction = n.y < Tuning.VertNormalY ? Vector3.up : Vector3.Slerp(n, Vector3.up, 0.5f);
             Vector3 rolling = Vector3.ProjectOnPlane(velocity, n);
-            velocity = rolling + direction * PopMath.Speed(ride[StatId.PopSpeed], flick.Strength, Tuning);
+            velocity = rolling;
+            // The kick comes first when there is no push: BeginAir looks at how fast we rise beside a wall.
+            float kick = PopMath.Speed(ride[StatId.PopSpeed], PopMath.Strength(flick, Tuning), Tuning);
+            if (Tuning.PopTime <= 0f) velocity += direction * kick;
             BeginAir(true, flick);
+            if (Tuning.PopTime > 0f) PushOff(direction, kick);
+            GameEvents.RaisePopped();
             takeoffFall = Mathf.Min(0f, rolling.y);
+        }
+
+        /// <summary>The legs drive the board up over a few steps, and hold the weight meanwhile.</summary>
+        void PushOff(Vector3 direction, float speed)
+        {
+            if (Tuning.PopTime <= 0f) { velocity += direction * speed; return; }
+            pushingOff = Tuning.PopTime;
+            legPush = direction * (speed / Tuning.PopTime) - Gravity;
         }
 
         void LeaveGround() => BeginAir(false, default);
@@ -67,7 +83,7 @@ namespace GravityDebt.Board
             {
                 sinceFlick = 0f;
                 flickQueued = false;
-                if (flick.Flip != FlipType.None) flip.Start(flick.Flip, false);
+                if (flick.Flip != FlipType.None) flip.Start(flick.Flip, false, FlipClock.StartDelay, Tuning.FlipTime);
                 visual.Pop(flick.Nollie);
             }
 
@@ -118,6 +134,12 @@ namespace GravityDebt.Board
             bool gliding = stats.Tier >= BoardTier.Glider && command.Glide && airTime > 0.1f;
             state = gliding ? RiderState.Gliding : RiderState.Airborne;
             velocity += (gliding ? Gravity : AirGravity(velocity.y)) * dt;
+            if (pushingOff > 0f)
+            {
+                velocity += legPush * Mathf.Min(dt, pushingOff);
+                pushingOff -= dt;
+                if (pushingOff < 1e-4f) pushingOff = 0f;
+            }
             if (SlowFalling && !gliding) velocity.y = Mathf.Max(velocity.y, Mathf.Min(-Tuning.SlowFallSpeed, velocity.y + 30f * dt));
             if (gliding)
             {
@@ -193,11 +215,11 @@ namespace GravityDebt.Board
         void CorrectFlick(FlipType better)
         {
             if (sinceFlick > RefineWindow) return;
-            if (bufferedAge < Tuning.PopBuffer && timeToLand <= Tuning.PopBuffer) buffered = new Flick(buffered.Strength, better, buffered.Nollie);
+            if (bufferedAge < Tuning.PopBuffer && timeToLand <= Tuning.PopBuffer) buffered = new Flick(buffered.Strength, better, buffered.Nollie, false, buffered.Accuracy);
             else if (flickQueued) queued = better;
             else if (better == FlipType.None) flip.Clear();
             else if (flip.Active) flip.Replace(better);
-            else if (popped && airTime <= RefineWindow) flip.Start(better, false, 0f);
+            else if (popped && airTime <= RefineWindow) flip.Start(better, false, 0f, Tuning.FlipTime);
             else if (HasTimeFor(better)) StartLateFlip(better);
         }
 
@@ -207,7 +229,7 @@ namespace GravityDebt.Board
         void StartLateFlip(FlipType type)
         {
             // Off a drop or a ramp the first flip is just that flip; after a pop it is a late one.
-            flip.Start(type, popped && airTime > LateAfter, 0f);
+            flip.Start(type, popped && airTime > LateAfter, 0f, Tuning.FlipTime);
             RaiseTrickStarted(flip.Late ? "Late " + TrickNamer.FlipName(type) : TrickNamer.FlipName(type));
         }
 
@@ -308,6 +330,13 @@ namespace GravityDebt.Board
             normal = Vector3.up;
             Vector3 p = body.position + Vector3.up * (0.08f - RideHeight);
             Vector3 v = velocity;
+            if (pushingOff > 0f)
+            {
+                // The rest of the push happens before the first look ahead.
+                Vector3 more = (legPush + Gravity) * pushingOff;
+                p += (v + more * 0.5f) * pushingOff;
+                v += more;
+            }
             for (int i = 0; i < PredictSteps; i++)
             {
                 Vector3 pull = AirGravity(v.y);
@@ -316,7 +345,7 @@ namespace GravityDebt.Board
                 if (length > 1e-3f && Physics.Raycast(p, move / length, out RaycastHit hit, length,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
-                    timeToLand = (i + hit.distance / length) * PredictStep;
+                    timeToLand = pushingOff + (i + hit.distance / length) * PredictStep;
                     normal = hit.normal;
                     return true;
                 }
@@ -372,7 +401,8 @@ namespace GravityDebt.Board
             queued = FlipType.None;
             vertAir = false;
             spinRate = 0f;
-            settleTime = Tuning.SettleTime;
+            settleTime = Mathf.Lerp(Tuning.SloppySettleTime, Tuning.SettleTime, verdict.Cleanliness);
+            steering = 0f;
             state = RiderState.Grounded;
             lineCleanliness = Mathf.Min(lineCleanliness, verdict.Cleanliness);
             visual.Land(landing.ImpactSpeed);

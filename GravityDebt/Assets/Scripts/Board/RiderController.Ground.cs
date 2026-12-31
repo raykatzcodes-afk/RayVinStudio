@@ -231,10 +231,12 @@ namespace GravityDebt.Board
         {
             float speed = flow.magnitude;
             float grip = ride[StatId.Grip];
-            if (settleTime > 0f) grip *= 0.25f;
+            if (settleTime > 0f) grip *= Tuning.LandingGrip;
             float fast = Mathf.Clamp01(speed / Mathf.Max(1f, ride[StatId.TopSpeed]));
-            float yaw = command.Steer * GameSettings.SteerSensitivity * ride[StatId.TurnRate]
-                * Mathf.Lerp(1f, Tuning.HighSpeedTurn, fast) * (manual != 0 ? 0.6f : 1f) * dt;
+            float rate = ride[StatId.TurnRate] * Mathf.Lerp(1f, Tuning.HighSpeedTurn, fast);
+            // Nobody leans further than they can stand: the faster, the wider the turn.
+            if (Tuning.TurnG > 0f) rate = Mathf.Min(rate, Tuning.TurnG * TurnShare / Mathf.Max(speed, 0.5f) * Mathf.Rad2Deg);
+            float yaw = steering * GameSettings.SteerSensitivity * rate * (manual != 0 ? 0.6f : 1f) * dt;
             rotation = Quaternion.AngleAxis(yaw, n) * rotation;
 
             // Velocity turns with the board as far as the wheels can hold, so a carve costs almost nothing.
@@ -242,12 +244,16 @@ namespace GravityDebt.Board
             float hold = grip * Tuning.GripToLateralG;
             float follow = demand > hold ? hold / demand : 1f;
             flow = Quaternion.AngleAxis(yaw * follow, n) * flow;
+            turnLean = Mathf.Atan(speed * yaw * follow * Mathf.Deg2Rad / dt / Gravity.magnitude) * Mathf.Rad2Deg;
             flow *= 1f - Tuning.CarveLoss * ride.CarveLoss * Mathf.Abs(yaw) * Mathf.Deg2Rad;
 
             Vector3 nose = Vector3.ProjectOnPlane(Nose, n).normalized;
             Vector3 forward = nose * Vector3.Dot(flow, nose);
             return forward + (flow - forward) * Mathf.Exp(-grip * dt);
         }
+
+        /// <summary>Turn upgrades and riders tighten fast turns as much as slow ones.</summary>
+        float TurnShare => ride[StatId.TurnRate] / basis.Stats[StatId.TurnRate];
 
         Vector3 Slide(Vector3 flow, Vector3 n, float dt)
         {
@@ -280,7 +286,8 @@ namespace GravityDebt.Board
             {
                 // Strokes, not an engine: half of each cycle drives, half swings the leg back.
                 if (pushPhase < 0.5f)
-                    flow += travel * (ride[StatId.PushAcceleration] * Mathf.Clamp01((top - speed) / (0.25f * top)) * dt);
+                    flow += travel * (ride[StatId.PushAcceleration] * Mathf.Clamp01((top - speed) / (Tuning.PushFade * top))
+                        * (1f + Tuning.PushSnap * (1f - 4f * pushPhase)) * dt);
                 pushPhase = Mathf.Repeat(pushPhase + dt / Tuning.PushPeriod, 1f);
             }
             else pushPhase = 0f;

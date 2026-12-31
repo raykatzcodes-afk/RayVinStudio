@@ -21,6 +21,8 @@ namespace GravityDebt.Core
     {
         public static event Action<TrickResult> TrickLanded;
         public static event Action<string> TrickStarted;
+        /// <summary>The rider popped off the ground or a rail.</summary>
+        public static event Action Popped;
         public static event Action Bailed;
         public static event Action ExitReached;
         public static event Action<int> CoinCollected;
@@ -40,6 +42,7 @@ namespace GravityDebt.Core
         public static void RaiseSlamLanded(Vector3 at, float radius) => SlamLanded?.Invoke(at, radius);
         public static void RaiseTrickLanded(TrickResult t) => TrickLanded?.Invoke(t);
         public static void RaiseTrickStarted(string name) => TrickStarted?.Invoke(name);
+        public static void RaisePopped() => Popped?.Invoke();
         public static void RaiseBailed() => Bailed?.Invoke();
         public static void RaiseExitReached() => ExitReached?.Invoke();
         public static void RaiseCoinCollected(int amount) => CoinCollected?.Invoke(amount);
@@ -49,7 +52,7 @@ namespace GravityDebt.Core
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
         {
-            TrickLanded = null; TrickStarted = null; Bailed = null; ExitReached = null;
+            TrickLanded = null; TrickStarted = null; Popped = null; Bailed = null; ExitReached = null;
             CoinCollected = null; CheckpointReached = null; PhaseChanged = null;
             NearMiss = null; EnemyDestroyed = null; BoosterUsed = null; SlamLanded = null;
         }

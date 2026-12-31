@@ -13,6 +13,7 @@ namespace GravityDebt.Board
         readonly Transform parent;
         readonly Material dark, metal, brass, canvas, glow, fire, wheel, core, trim, deck, bikePaint;
         readonly List<Transform> wheels = new List<Transform>();
+        readonly List<Transform> trucks = new List<Transform>();     // rear, front
         readonly List<Transform> wings = new List<Transform>();
         readonly List<Transform> flames = new List<Transform>();
         readonly List<Object> disposable = new List<Object>();
@@ -87,6 +88,7 @@ namespace GravityDebt.Board
             disposable.Clear();
             kit.Release(paint);
             wheels.Clear();
+            trucks.Clear();
             wings.Clear();
             flames.Clear();
 
@@ -128,11 +130,13 @@ namespace GravityDebt.Board
                 // Baseplate, a bushing in the accent colour, a wide hanger and the axle through it.
                 Add("Baseplate", reversible, new FacetMesh(5).Block(Vector3.zero, new Vector3(0.1f, 0.016f, 0.15f)), dark, new Vector3(0f, under - 0.004f, z));
                 Add("Bushing", reversible, new FacetMesh(4).Loft(6, 0f, new Ring(-0.02f, 0.024f, 0.024f), new Ring(0.02f, 0.028f, 0.028f)), trim, new Vector3(0f, under - 0.025f, z + i * 0.012f));
-                Add("Hanger", reversible, new FacetMesh(6).Block(Vector3.zero, new Vector3(0.165f, 0.044f, 0.05f), 0.4f, 0.8f), metal, new Vector3(0f, WheelRadius + 0.01f, z));
-                Add("Axle", reversible, new FacetMesh(8).Block(Vector3.zero, new Vector3(0.285f, 0.018f, 0.018f)), metal, new Vector3(0f, WheelRadius, z));
+                Transform truck = kit.Empty("Truck", reversible, new Vector3(0f, 0f, z));
+                trucks.Add(truck);
+                Add("Hanger", truck, new FacetMesh(6).Block(Vector3.zero, new Vector3(0.165f, 0.044f, 0.05f), 0.4f, 0.8f), metal, new Vector3(0f, WheelRadius + 0.01f, 0f));
+                Add("Axle", truck, new FacetMesh(8).Block(Vector3.zero, new Vector3(0.285f, 0.018f, 0.018f)), metal, new Vector3(0f, WheelRadius, 0f));
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    Transform hub = kit.Empty("Wheel", reversible, new Vector3(side * 0.112f, WheelRadius, z));
+                    Transform hub = kit.Empty("Wheel", truck, new Vector3(side * 0.112f, WheelRadius, 0f));
                     const float r = WheelRadius;
                     var tyre = new FacetMesh(7 + i).Loft(10, 0f, new Ring(-0.027f, r * 0.8f, r * 0.8f), new Ring(-0.017f, r, r), new Ring(0.017f, r, r), new Ring(0.027f, r * 0.8f, r * 0.8f));
                     AddPart("Tyre", hub, tyre, wheel, Vector3.zero).localRotation = Quaternion.Euler(0f, 0f, 90f);
@@ -254,6 +258,13 @@ namespace GravityDebt.Board
                 reversed = value;
                 reversible.localRotation = Quaternion.Euler(0f, value ? 180f : 0f, 0f);
             }
+        }
+
+        /// <summary>The axles turn into the curve, the front one with it and the rear one against it.</summary>
+        public void Steer(float degrees)
+        {
+            if (reversed) degrees = -degrees;
+            for (int i = 0; i < trucks.Count; i++) trucks[i].localRotation = Quaternion.Euler(0f, i == 0 ? -degrees : degrees, 0f);
         }
 
         public void Animate(float speed, bool gliding, bool boosting, float dt)

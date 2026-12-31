@@ -48,7 +48,7 @@ namespace GravityDebt.Board
         BoardVisual visual;
         PhysicsMaterial slippery;
         BoardStats stats = BoardStats.Default();    // from the run: tier, class, abilities and upgraded numbers
-        BasePhysics basis = BasePhysics.Arcade();
+        BasePhysics basis = BasePhysics.Real();
         readonly RideModifiers modifiers = new RideModifiers();
         RideNumbers ride = new RideNumbers(BoardStats.Default());
         readonly TrickCombo combo = new TrickCombo();
@@ -62,6 +62,8 @@ namespace GravityDebt.Board
         int epoch;              // rises on every placement, so a step interrupted by Respawn writes nothing back
         int facing = 1;         // -1 when rolling tail first
         float crouch, crouchSpeed;
+        float turnLean;         // degrees off upright that would balance the turn, right is positive
+        float steering;         // how far the rider has leaned into the stick, -1..1
         float fuel = 1f, sinceBoost;
         bool boosting;
 
@@ -111,13 +113,13 @@ namespace GravityDebt.Board
             capsule.sharedMaterial = slippery;
 
             input = gameObject.AddComponent<RiderInput>();
-            SetBase(basis);
 
             var look = new GameObject("Visual");
             look.layer = RiderLayer;
             look.transform.SetParent(transform, false);
             visual = look.AddComponent<BoardVisual>();
             visual.ApplyTier(stats.Tier);
+            SetBase(basis);
 
             safePosition = transform.position;
             safeRotation = Upright(transform.rotation);
@@ -131,6 +133,8 @@ namespace GravityDebt.Board
         {
             basis = value;
             Time.fixedDeltaTime = 1f / value.StepRate;
+            RidePace.Cruise = value.Cruise;
+            visual.Use(value);
             Refresh();
         }
 
@@ -206,7 +210,7 @@ namespace GravityDebt.Board
             state = RiderState.Airborne;    // settles onto the ground in the next step
             command = default;
             facing = 1;
-            crouch = crouchSpeed = 0f;
+            crouch = crouchSpeed = steering = turnLean = 0f;
             boosting = false;
             sinceBoost = 0f;
             touching = false;
@@ -254,6 +258,7 @@ namespace GravityDebt.Board
             crouch = Mathf.MoveTowards(crouch, crouchGoal, Tuning.CrouchRate * dt);
             crouchSpeed = (crouch - oldCrouch) / dt;
             StepFuel(dt);
+            steering = Tuning.LeanTime > 0f ? Mathf.Lerp(steering, command.Steer, 1f - Mathf.Exp(-dt / Tuning.LeanTime)) : command.Steer;
 
             if (state == RiderState.Grounded) StepGround(dt);
             else if (state == RiderState.Grinding) StepGrind(dt);
@@ -388,7 +393,8 @@ namespace GravityDebt.Board
             visual.SetPose(new BoardPose
             {
                 Speed = velocity.magnitude * facing,
-                Steer = command.Steer * facing,
+                Steer = (state == RiderState.Grounded ? steering : command.Steer) * facing,
+                TurnLean = (state == RiderState.Grounded ? turnLean : 0f) * facing,
                 Crouch = crouch,
                 Flip = flip.Type,
                 FlipProgress = flip.Progress,

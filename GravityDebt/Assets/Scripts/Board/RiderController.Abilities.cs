@@ -178,10 +178,10 @@ namespace GravityDebt.Board
         void JumpOffWall(Flick flick)
         {
             EndWallRide(4f);
-            velocity.y = Mathf.Max(velocity.y, 0f) + PopMath.Speed(ride[StatId.PopSpeed], flick.Strength, Tuning);
+            velocity.y = Mathf.Max(velocity.y, 0f) + PopMath.Speed(ride[StatId.PopSpeed], PopMath.Strength(flick, Tuning), Tuning);
             popped = true;
             visual.Pop(flick.Nollie);
-            if (flick.Flip != FlipType.None) flip.Start(flick.Flip, false);
+            if (flick.Flip != FlipType.None) flip.Start(flick.Flip, false, FlipClock.StartDelay, Tuning.FlipTime);
             RaiseTrickStarted(TrickNamer.PopName(flick.Flip, flick.Nollie));
         }
 

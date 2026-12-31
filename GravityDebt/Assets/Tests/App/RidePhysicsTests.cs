@@ -106,7 +106,7 @@ public sealed class RidePhysicsTests
                 if (flat == 0f) flat = top;
                 else if (top < flat * 0.9f) low.AppendLine(slope + " deg at " + speed + " m/s: " + top + " against " + flat);
             }
-        Assert.Greater(flat, 0.8f);
+        Assert.That(flat, Is.InRange(0.35f, 0.4f));
         Assert.IsEmpty(low.ToString());
     }
 
@@ -258,25 +258,28 @@ public sealed class RidePhysicsTests
         var nothing = (Vector2.zero, Vector2.zero, 0f);
         yield return Jump("plain ollie", t => nothing);
         Assert.AreEqual(0, bails, "a plain ollie");
-        yield return Jump("half spin, let go sideways", t => t < 0.32f ? (Vector2.zero, Vector2.right, 0f) : nothing);
+        yield return Jump("half spin, let go sideways", t => t < 0.2f ? (Vector2.zero, Vector2.right, 0f) : nothing);
         Assert.AreEqual(1, bails, "landing sideways");
+        yield return Jump("half spin all the way round", t => t < 0.4f ? (Vector2.zero, Vector2.right, 0f) : nothing);
+        Assert.AreEqual(0, bails, "a whole half spin");
+        StringAssert.Contains("180", lastTrick);
         // Early enough lands with its name; from some moment on it cannot be caught any more.
         int caught = 0, missed = 0;
-        for (float at = 0.2f; at < 0.85f; at += 0.06f)
+        for (float at = 0.05f; at < 0.5f; at += 0.04f)
         {
             float start = at;
             yield return Jump("flip at " + start.ToString("0.00"), t => t > start && t < start + 0.1f ? (Vector2.left, Vector2.zero, 0f) : nothing);
             if (bails > 0) missed++;
-            else if (lastTrick.StartsWith("Late ")) caught++;
+            else if (lastTrick.Contains("Shove-it")) caught++;
         }
         Assert.Greater(caught, 3, "flips started in time");
         Assert.Greater(missed, 0, "flips that cannot be caught");
         yield return Jump("grab never let go", t => (Vector2.zero, Vector2.zero, 1f));
         Assert.AreEqual(1, bails, "holding a grab");
-        yield return Jump("grab let go in time", t => t < 0.35f ? (Vector2.zero, Vector2.zero, 1f) : nothing);
+        yield return Jump("grab let go in time", t => t < 0.25f ? (Vector2.zero, Vector2.zero, 1f) : nothing);
         Assert.AreEqual(0, bails, "a grab let go in time");
         GameSettings.LandingHelp = LandingHelp.Relaxed;
-        yield return Jump("half spin, let go sideways", t => t < 0.32f ? (Vector2.zero, Vector2.right, 0f) : nothing);
+        yield return Jump("half spin, let go sideways", t => t < 0.2f ? (Vector2.zero, Vector2.right, 0f) : nothing);
         Assert.AreEqual(0, bails, "Relaxed forgives");
     }
 }

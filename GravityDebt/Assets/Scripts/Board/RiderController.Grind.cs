@@ -99,10 +99,12 @@ namespace GravityDebt.Board
             Vector3 travel = tangent * railDirection;
             if (command.WantsPop)
             {
-                float pop = PopMath.Speed(ride[StatId.PopSpeed], command.Flick.Strength, Tuning);
+                float pop = PopMath.Speed(ride[StatId.PopSpeed], PopMath.Strength(command.Flick, Tuning), Tuning);
                 Vector3 right = Vector3.Cross(Vector3.up, travel).normalized;
                 velocity = travel * grindSpeed;
-                LeaveRail(Vector3.up * pop + right * (command.Steer * 2.5f), command.Flick);
+                LeaveRail(right * (command.Steer * 2.5f), command.Flick);
+                PushOff(Vector3.up, pop);
+                GameEvents.RaisePopped();
                 return;
             }
 

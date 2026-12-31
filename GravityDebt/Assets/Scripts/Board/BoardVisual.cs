@@ -6,6 +6,8 @@ namespace GravityDebt.Board
     /// <summary>Everything the look needs to know this frame. Signs are relative to the board's nose.</summary>
     public struct BoardPose
     {
+        /// <summary>Degrees the rider would lean to balance the turn, right is positive.</summary>
+        public float TurnLean;
         public float Speed, Steer, Crouch, Balance, ManualBalance, VerticalSpeed;
         public FlipType Flip;
         /// <summary>0..1 through the flip.</summary>
@@ -39,6 +41,8 @@ namespace GravityDebt.Board
         RideKind kind;
         RiderClass rider;
         bool built, tumbling;
+        RideLook look = new RideLook();
+        float strokeTime = 0.7f;
         BoardPose pose;
 
         float tumbleTime, sincePop = 10f, sinceCatch = 10f, sinceDash = 10f, sinceSlam = 10f, sinceLand = 10f, bubbleFlash;
@@ -74,6 +78,12 @@ namespace GravityDebt.Board
         }
 
         void OnDestroy() { if (kit != null) kit.ReleaseAll(); }
+
+        public void Use(BasePhysics basis)
+        {
+            look = basis.Look;
+            strokeTime = basis.Tuning.PushPeriod;
+        }
 
         // ---- What it looks like --------------------------------------------------------------------------------------
 
@@ -128,9 +138,9 @@ namespace GravityDebt.Board
 
         public void Land(float impact)
         {
-            squash = Mathf.Max(squash, Mathf.Clamp(impact * 0.13f, 0.25f, 1f));
+            squash = Mathf.Max(squash, Mathf.Clamp(impact * look.SquashPerImpact, 0.25f, 1f));
             sinceLand = 0f;
-            int count = Mathf.RoundToInt(Mathf.Clamp(impact * 1.6f, 4f, 18f));
+            int count = Mathf.RoundToInt(Mathf.Clamp(impact * look.DustPerImpact, 4f, 18f));
             Puff(new Vector3(0f, 0.05f, 0.25f), count, 1.2f + impact * 0.18f);
             Puff(new Vector3(0f, 0.05f, -0.25f), count, 1.2f + impact * 0.18f);
         }
@@ -195,8 +205,9 @@ namespace GravityDebt.Board
             sinceLand += dt;
             idle += dt;
             // Held for a moment at the bottom, then let go.
-            squash = Mathf.MoveTowards(squash * Mathf.Exp((sinceLand < 0.07f ? -1f : -6.5f) * dt), 0f, 0.15f * dt);
-            steer = Mathf.Lerp(steer, pose.Steer, 1f - Mathf.Exp(-9f * dt));
+            squash = Mathf.MoveTowards(squash * Mathf.Exp((sinceLand < 0.07f ? -1f : -look.SquashFade) * dt), 0f, 0.15f * dt);
+            steer = Mathf.Lerp(steer, pose.Steer, 1f - Mathf.Exp(-look.SteerFollow * dt));
+            board.Steer(pose.Grounded && !tumbling ? steer * 13f : 0f);
             board.Animate(pose.Speed, pose.Gliding && !tumbling, pose.Boosting && !tumbling, dt);
             MoveEffects(dt);
             if (tumbling) Tumble(dt); else Ride(dt);
@@ -274,8 +285,11 @@ namespace GravityDebt.Board
         {
             bool goofy = GameSettings.Goofy, air = pose.Airborne || pose.Gliding;
             float mirror = goofy ? -1f : 1f;
+            float lean = steer * (air ? 6f : 19f);
+            // Leaning by force: hard into a fast turn, hardly at all when creeping round.
+            if (!air && look.LeanShare > 0f) lean = Mathf.Abs(pose.TurnLean) * look.LeanShare > Mathf.Abs(steer) * 7f ? pose.TurnLean * look.LeanShare : steer * 7f;
             for (float left = Mathf.Min(dt, 0.12f); left > 0f; left -= 0.01f)
-                Spring(ref leanNow, ref leanSpeed, -steer * (air ? 6f : 19f) - pose.Balance * 27f, 3.2f, 0.72f, Mathf.Min(left, 0.01f));
+                Spring(ref leanNow, ref leanSpeed, -lean - pose.Balance * 27f, look.LeanHertz, 0.72f, Mathf.Min(left, 0.01f));
             if (board.IsBike) PoseBike(mirror, air, dt); else PoseBoard(mirror, air, dt);
 
             FeetJob newJob = FeetJob.Planted;

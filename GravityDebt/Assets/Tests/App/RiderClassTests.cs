@@ -103,11 +103,13 @@ public sealed class RiderClassTests
         Assert.AreEqual(1, landed);
         Assert.IsTrue(last.Name == "Kickflip" || last.Name == "Heelflip", "scoring needs the skate name, got " + last.Name);
         Assert.AreEqual(last.Name == "Kickflip" ? flip : flip == "Tailwhip" ? "Opposite Tailwhip" : "Reverse Moon Flip", last.Shown);
-        Assert.Greater(top, 0.9f);
+        Assert.Greater(top, 0.3f);
 
+        // As high as a street rail, or that much above where the Moonboard floats.
+        float rail = 0.3f + from - Base.y;
         var holder = new GameObject("Rail");
         holder.SetActive(false);
-        holder.AddComponent<GrindRail>().Points = new[] { Base + new Vector3(0f, 0.5f, 0f), Base + new Vector3(0f, 0.5f, 14f) };
+        holder.AddComponent<GrindRail>().Points = new[] { Base + new Vector3(0f, rail, 0f), Base + new Vector3(0f, rail, 14f) };
         holder.SetActive(true);
         landed = 0;
         app.Rider.Respawn(Base + new Vector3(0f, 0.1f, -4.5f), Quaternion.identity);

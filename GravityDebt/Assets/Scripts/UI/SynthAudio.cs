@@ -150,6 +150,7 @@ namespace GravityDebt.UI
         {
             if (effects == null) return;
             GameEvents.PhaseChanged += OnPhaseChanged;
+            GameEvents.Popped += OnPopped;
             GameEvents.Bailed += OnBailed;
             GameEvents.CoinCollected += OnCoin;
             GameEvents.ExitReached += OnExitReached;
@@ -172,6 +173,7 @@ namespace GravityDebt.UI
         void OnDisable()
         {
             GameEvents.PhaseChanged -= OnPhaseChanged;
+            GameEvents.Popped -= OnPopped;
             GameEvents.Bailed -= OnBailed;
             GameEvents.CoinCollected -= OnCoin;
             GameEvents.ExitReached -= OnExitReached;
@@ -198,6 +200,11 @@ namespace GravityDebt.UI
             hasLast = false;
             if (previous == RunPhase.Riding && (next == RunPhase.ChoosingUpgrade || next == RunPhase.Victory)) Play(gate, 0.55f);
             else if (previous == RunPhase.ChoosingUpgrade && next == RunPhase.Riding) Play(upgrade, 0.5f);
+        }
+
+        void OnPopped()
+        {
+            if (phase == RunPhase.Riding) Play(pop, rider?.Stats != null && rider.Stats.Tier >= BoardTier.Hoverboard ? 0.35f : 0.6f);
         }
 
         void OnBailed() => Play(bail, 0.7f);
@@ -292,23 +299,23 @@ namespace GravityDebt.UI
                 if (hasLast) PlayTransitions(state, velocity, hovering, inAir);
                 airTime = inAir ? airTime + dt : 0f;
 
-                float pace = Mathf.Clamp01(speed / 16f);
+                float pace = Mathf.Clamp01(speed / (1.23f * RidePace.Cruise));
                 if (state == RiderState.Grounded && !hovering)
                 {
                     rollLevel = Mathf.Sqrt(pace) * 0.4f * Mathf.Clamp01(speed);
-                    roll.Source.pitch = Mathf.Lerp(0.6f, 1.6f, speed / 22f);
+                    roll.Source.pitch = Mathf.Lerp(0.6f, 1.6f, speed / (1.7f * RidePace.Cruise));
                 }
                 if (hovering && state != RiderState.Bailed)
                 {
                     hoverLevel = 0.12f + 0.12f * pace;
-                    hover.Source.pitch = Mathf.Lerp(0.85f, 1.5f, speed / 26f);
+                    hover.Source.pitch = Mathf.Lerp(0.85f, 1.5f, speed / (2f * RidePace.Cruise));
                 }
                 if (state == RiderState.Grinding)
                 {
                     grindLevel = 0.16f + 0.14f * pace;
                     grind.Source.pitch = Mathf.Lerp(0.8f, 1.25f, pace);
                 }
-                float gust = Mathf.Clamp01((speed - 5f) / 22f);
+                float gust = Mathf.Clamp01((speed - 0.4f * RidePace.Cruise) / (1.7f * RidePace.Cruise));
                 windLevel = gust * (inAir ? 0.4f : 0.18f);
                 wind.Source.pitch = Mathf.Lerp(0.7f, 1.6f, gust);
 
@@ -335,13 +342,10 @@ namespace GravityDebt.UI
         void PlayTransitions(RiderState state, Vector3 velocity, bool hovering, bool inAir)
         {
             if (state == lastState) return;
-            bool wasRiding = lastState == RiderState.Grounded || lastState == RiderState.Grinding;
             bool wasInAir = lastState == RiderState.Airborne || lastState == RiderState.Gliding;
-            // Rolling off an edge keeps the vertical speed; a pop adds to it at once.
-            if (wasRiding && inAir && velocity.y - lastVelocity.y > 1.2f) Play(pop, hovering ? 0.35f : 0.6f);
-            else if (wasInAir && !inAir && state != RiderState.Bailed && airTime > MinAirSeconds)
+            if (wasInAir && !inAir && state != RiderState.Bailed && airTime > MinAirSeconds)
             {
-                float impact = Mathf.Clamp01(-lastVelocity.y / 9f);
+                float impact = Mathf.Clamp01(-lastVelocity.y / (0.7f * RidePace.Cruise));
                 Play(land, Mathf.Lerp(0.25f, 0.75f, impact) * (hovering ? 0.45f : 1f));
             }
         }

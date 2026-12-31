@@ -11,10 +11,13 @@ namespace GravityDebt.Board
         /// <summary>Corrects the flip of the flick just before it, instead of being a new one.</summary>
         public readonly bool Refines;
 
+        /// <summary>1 straight at one of the flick directions, 0 halfway between two.</summary>
+        public readonly float Accuracy;
+
         public bool IsPop => Strength > 0f;
 
-        public Flick(float strength, FlipType flip, bool nollie = false, bool refines = false)
-        { Strength = strength; Flip = flip; Nollie = nollie; Refines = refines; }
+        public Flick(float strength, FlipType flip, bool nollie = false, bool refines = false, float accuracy = 1f)
+        { Strength = strength; Flip = flip; Nollie = nollie; Refines = refines; Accuracy = accuracy; }
     }
 
     /// <summary>
@@ -156,7 +159,7 @@ namespace GravityDebt.Board
             fired = TrickGuide.FromStick(side, EndOf(loadUp ? MirrorVertically(fromUp) : fromUp));
             refining = true;
             Manual = manualSide = 0;
-            return new Flick(strength, fired, loadUp);
+            return new Flick(strength, fired, loadUp, false, AccuracyOf(loadUp ? MirrorVertically(fromUp) : fromUp));
         }
 
         bool Refine(float magnitude, float fromUp, float time, out Flick flick)
@@ -204,6 +207,13 @@ namespace GravityDebt.Board
             if (a < 22.5f) return FlickEnd.Ahead;
             if (a < 67.5f) return left ? FlickEnd.AheadLeft : FlickEnd.AheadRight;
             return left ? FlickEnd.Left : FlickEnd.Right;
+        }
+
+        /// <summary>Directions are 45 degrees apart; a little miss is free.</summary>
+        static float AccuracyOf(float degreesFromAhead)
+        {
+            float off = Mathf.Abs(Mathf.DeltaAngle(0f, degreesFromAhead)) % 45f;
+            return 1f - Mathf.InverseLerp(6f, 22.5f, Mathf.Min(off, 45f - off));
         }
 
         static float StrengthOf(float flickTime, float loadTime)

@@ -11,8 +11,6 @@ namespace GravityDebt.Board
     {
         float spotFront = FrontSpot, spotRear = RearSpot;      // where the boots stand along the deck
 
-        const float StrokeTime = 0.7f;      // BoardTuning.PushPeriod
-
         bool PushesWithAFoot => kind == RideKind.Street && rider == RiderClass.Skater;     // the Moonboard floats out of reach of the ground
 
         static float Bump(float t) => t <= 0f || t >= 1f ? 0f : Mathf.Sin(t * Mathf.PI);
@@ -20,10 +18,10 @@ namespace GravityDebt.Board
         void PoseBoard(float mirror, bool air, float dt)
         {
             // The tail (or nose) cracks down, then the sliding foot drags the deck level.
-            float snap = air ? Bump(Mathf.Pow(Mathf.Clamp01(sincePop / 0.3f), 0.75f)) : 0f;
+            float snap = air ? Bump(Mathf.Pow(Mathf.Clamp01(sincePop / look.SnapTime), 0.75f)) : 0f;
             float pitch = (nolliePop ? 38f : -38f) * snap;
             float roll = -steer * (air ? 3f : 14f), lift = 0f, low = 0f;
-            if (air && !pose.Flipping) pitch += Mathf.Clamp(-pose.VerticalSpeed * 2.2f, -10f, 9f) * Mathf.Clamp01(sincePop * 3f - 0.6f);
+            if (air && !pose.Flipping) pitch += Mathf.Clamp(-pose.VerticalSpeed * look.AirPitch, -10f, 9f) * Mathf.Clamp01(sincePop * 3f - 0.6f);
             if (pose.Manual != 0) pitch = pose.Manual * 16f + pose.ManualBalance * 9f;
             if (pose.Grinding)
             {
@@ -121,7 +119,7 @@ namespace GravityDebt.Board
 
         FigurePose WantedPose(float mirror, bool air, FeetJob feet)
         {
-            float speed = Mathf.Abs(pose.Speed), rush = Mathf.Clamp01(speed / 14f), face = pose.Facing < 0 ? -1f : 1f, deck = board.DeckTop;
+            float speed = Mathf.Abs(pose.Speed), rush = Mathf.Clamp01(speed / (1.08f * RidePace.Cruise)), face = pose.Facing < 0 ? -1f : 1f, deck = board.DeckTop;
             float side = steer * mirror, carve = Mathf.Abs(steer);      // side above 0 leans on the toes
             bool rising = pose.VerticalSpeed > 0.5f, still = !air && speed < 0.5f && pose.Crouch < 0.05f && squash < 0.05f;
 
@@ -347,7 +345,7 @@ namespace GravityDebt.Board
             float beside = (front ? -0.27f : 0.27f) * face;     // hips face forward, so each leg has its own side of the board
             float reach, high, tip;
             // The boot stays on the ground only as long as the ground takes to pass under one stride, so it does not skate.
-            float contact = Mathf.Clamp(0.88f / Mathf.Max(0.1f, Mathf.Abs(pose.Speed) * StrokeTime), 0.17f, 0.5f);
+            float contact = Mathf.Clamp(0.88f / Mathf.Max(0.1f, Mathf.Abs(pose.Speed) * strokeTime), 0.17f, 0.5f);
             if (t < contact)
             {
                 // Plant ahead, drive back, roll off the toes.
