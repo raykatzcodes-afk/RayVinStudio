@@ -20,6 +20,8 @@ namespace GravityDebt.Hazards.Tests
             Assert.IsFalse(OldTownCollectorRules.AvoidedByVerticalRoute(RiderState.Grounded));
             Assert.IsTrue(OldTownCollectorRules.BeatenByGrind(RiderState.Grinding));
             Assert.IsFalse(OldTownCollectorRules.BeatenByGrind(RiderState.Grounded));
+            Assert.IsFalse(OldTownCollectorRules.CanDefeatByGrind(2));
+            Assert.IsTrue(OldTownCollectorRules.CanDefeatByGrind(3));
         }
     }
 }

@@ -7,6 +7,7 @@ namespace GravityDebt.Hazards
     public sealed class OldTownCollector
     {
         public const float TelegraphSeconds = 0.82f, TelegraphRange = 9f, StrikeRange = 1.35f, GrindRange = 3.8f;
+        public const int GrindPassesToDefeat = 3;
         enum Phase { Chase, Warning, Strike, Cooldown, Defeated }
         readonly Transform root, rider;
         readonly IRider board;
@@ -60,7 +61,7 @@ namespace GravityDebt.Hazards
             if (board.State == RiderState.Grinding && distance <= GrindRange)
             {
                 grindHits++;
-                if (grindHits >= 3) Defeat(); else { phase = Phase.Cooldown; cooldown = 0.45f; }
+                if (OldTownCollectorRules.CanDefeatByGrind(grindHits)) Defeat(); else { phase = Phase.Cooldown; cooldown = 0.45f; }
                 return;
             }
 
@@ -119,5 +120,6 @@ namespace GravityDebt.Hazards
         public static bool HasJumpWindow(float reactionTime = 0.45f) => OldTownCollector.TelegraphSeconds > reactionTime;
         public static bool AvoidedByVerticalRoute(RiderState state) => state == RiderState.Airborne || state == RiderState.Gliding;
         public static bool BeatenByGrind(RiderState state) => state == RiderState.Grinding;
+        public static bool CanDefeatByGrind(int passes) => passes >= OldTownCollector.GrindPassesToDefeat;
     }
 }
