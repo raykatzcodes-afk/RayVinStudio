@@ -6,11 +6,11 @@ This gets you from nothing to your first piece of work. Your agents follow [`AGE
 
 **Where it stands (2026-12-31):**
 - `main` has the new, realistic ride. Ray still has to ride it and lock it.
-- **District 2, Old Town Heights, can't be finished on `main` yet.** Lanes block the street. It comes up in every run, so test your work in the test park or in district 1 until that is fixed.
+- **District 2, Old Town Heights:** the street can be finished. The roof and canal side routes can't yet.
 - The work is about to be split into segments: [`docs/PLAN.md`](PLAN.md). Agree with Ray which one is yours before an agent starts.
 
 ## 1. Set up the game
-1. Ask Ray to add you to the GitHub repo, so you can push branches.
+1. Accept the invitation to the GitHub repo, from the email or at https://github.com/raykatzcodes-afk/RayVinStudio/invitations. You need it to push branches.
 2. Install Git, [Git LFS](https://git-lfs.com) and Unity Hub. Then run:
    ```powershell
    git lfs install
@@ -19,7 +19,7 @@ This gets you from nothing to your first piece of work. Your agents follow [`AGE
 3. In Unity Hub choose **Add project from disk** and pick the **`GravityDebt`** folder inside the clone. Use Unity **6000.7.1f1** exactly.
 4. Open `Assets/Scenes/Main.unity` and press Play. The scene looks empty until then: the game builds itself from code.
 
-In the editor, **F2** switches between the game and the test park, and **F1** opens the tuning panel. All controls are under "Second pass" in `GravityDebt/DESIGN.md`.
+In the editor, **F2** switches between the game and the test park, **F3** goes straight to Old Town, and **F1** opens the tuning panel. Sound starts off; **M** turns it on. All controls are under "Second pass" in `GravityDebt/DESIGN.md`.
 
 ## 2. How the game works
 `GameApp` starts everything and passes messages. One run goes like this:
@@ -94,7 +94,7 @@ foreach ($mode in 'EditMode','PlayMode') {
 EditMode checks the logic. PlayMode rides the real game. Both together took 19 minutes in a new folder, 14 of them PlayMode.
 The run can leave a `routes.txt` and a changed `Packages/packages-lock.json` behind. Don't commit those.
 
-**On `main` today, some tests fail already**, all because of Old Town Heights: 2 of 386 EditMode tests (ramps slightly too steep) and 9 of 28 PlayMode tests (its street, roof and canal rides). Anything else that fails is new.
+**Some tests fail already**, all because of Old Town Heights: 2 of 386 EditMode tests (a steep ramp, a roof slightly too low) and 6 of 28 PlayMode tests (its roof and canal rides). Anything else that fails is new.
 
 No results file? Read the end of the `.log` beside it. The usual causes are Unity being open on the same folder, or Unity not being signed in.
 

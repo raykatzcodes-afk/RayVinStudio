@@ -11,7 +11,7 @@
 | # | Segment | Folders | Owner | Status | Needs first |
 |---|---|---|---|---|---|
 | 1 | Lock the physics | Board | Ray | Needs Ray: ride it and say "locked" | |
-| 2 | Make Old Town Heights rideable | World, `OldTownCollector.cs` | Ray's agents | Building, a fix is written but not tested | |
+| 2 | Make Old Town Heights rideable | World, `OldTownCollector.cs` | Ray's agents | Building: the street works, the roof and canal routes don't | |
 | 3 | Fit the other districts to the ride | World | not assigned | Open | 1, 2 |
 | 4 | Fit enemies and boosters to the ride | Hazards | not assigned | Open | 1 |
 | 5 | Fit score goals and trick timing | Run | not assigned | Open | 1 |
@@ -24,7 +24,7 @@
 ## What done looks like
 **1. Lock the physics.** Ray has ridden the test park and said so. Numbers in `GravityDebt/DESIGN.md`, "The base ride".
 
-**2. Old Town Heights.** Street, roofs and canal can each be finished: `OldTownRideTests` and all World tests pass. What is wrong today: `handoffs/2026-12-31-old-town-on-physics.md`.
+**2. Old Town Heights.** Street, roofs and canal can each be finished: `OldTownRideTests` and all World tests pass. What is wrong today: `handoffs/2026-12-31-old-town-combined.md`.
 
 **3. Other districts.** A skateboard can clear every gap on the main line. A flat ollie covers about 3.2 m; aim for 2.7 m. Longer gaps are optional lines. Rails and ledges that are too high get a ramp or a lower line. Routes can be finished in time.
 
