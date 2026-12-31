@@ -48,7 +48,8 @@ namespace GravityDebt.Hazards
         {
             GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
             part.name = name; part.transform.SetParent(root, false); part.transform.localPosition = position; part.transform.localScale = scale;
-            Collider collider = part.GetComponent<Collider>(); if (collider != null) Object.Destroy(collider);
+            Collider collider = part.GetComponent<Collider>();
+            if (Application.isPlaying) Object.Destroy(collider); else Object.DestroyImmediate(collider);
             Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var material = new Material(shader) { color = colour };
             part.GetComponent<Renderer>().sharedMaterial = material;

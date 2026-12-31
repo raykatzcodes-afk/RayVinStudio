@@ -60,7 +60,8 @@ namespace GravityDebt.World
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name; go.transform.SetParent(parent, false); go.transform.localPosition = position; go.transform.localScale = scale;
-            var collider = go.GetComponent<Collider>(); if (collider != null) Object.Destroy(collider);
+            var collider = go.GetComponent<Collider>();
+            if (Application.isPlaying) Object.Destroy(collider); else Object.DestroyImmediate(collider);
             go.GetComponent<MeshRenderer>().sharedMaterial = material;
             return go.transform;
         }
