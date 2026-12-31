@@ -69,7 +69,7 @@ namespace GravityDebt.World
         static bool HasGentleStreetGrade(RouteModule module)
         {
             for (float z = 2f; z < module.Length; z += 2f)
-                if (Mathf.Abs(module.HeightAt(z + 1f) - module.HeightAt(z - 1f)) * 0.5f > 0.34f) return false;
+                if (Mathf.Abs(module.HeightAt(z + 1f) - module.HeightAt(z - 1f)) * 0.5f > 0.32f) return false;
             return true;
         }
 
@@ -78,6 +78,13 @@ namespace GravityDebt.World
             module.HasOldTownBranches = true;
             module.Strips.Add(Branch(module, Side, Height, true));
             module.Strips.Add(Branch(module, -Side, -Height * 0.82f, false));
+            // Coins already on the street stay above whatever now runs over them.
+            for (int i = 0; i < module.Coins.Count; i++)
+            {
+                Vector3 coin = module.Coins[i];
+                float ground = module.SurfaceAt(coin.x, coin.z);
+                if (!float.IsNaN(ground) && coin.y < ground + 0.5f) module.Coins[i] = new Vector3(coin.x, ground + 1f, coin.z);
+            }
             float z = module.Length * 0.34f;
             for (int i = 0; i < 7; i++)
             {
