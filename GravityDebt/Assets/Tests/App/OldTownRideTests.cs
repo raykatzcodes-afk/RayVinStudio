@@ -63,9 +63,8 @@ public sealed class OldTownRideTests
 
     DistrictPlan Enter(int seed, bool enemies)
     {
-        app.Director.StartRun(seed);
+        app.RideOldTown(seed);
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-        typeof(GameApp).GetMethod("BuildDistrict", hidden).Invoke(app, new object[] { seed, 2, BoardTier.Skateboard });
         if (!enemies) app.Hazards.Clear();
         Assert.AreEqual("Base", app.Rider.Base.Name);
         Assert.AreEqual("old-town-heights", app.Level.BiomeId);

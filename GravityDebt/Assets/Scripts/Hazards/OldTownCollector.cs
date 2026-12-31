@@ -36,12 +36,25 @@ namespace GravityDebt.Hazards
 
         void BuildBody()
         {
-            Part("coat", new Vector3(0f, 1.15f, 0f), new Vector3(1.25f, 2.3f, 0.8f), new Color(0.18f, 0.22f, 0.32f));
+            Part("long coat", new Vector3(0f, 1.15f, 0f), new Vector3(1.25f, 2.3f, 0.8f), new Color(0.18f, 0.22f, 0.32f));
+            Part("shoulder cape", new Vector3(0f, 2.05f, -0.12f), new Vector3(1.8f, 0.62f, 0.94f), new Color(0.28f, 0.24f, 0.2f));
             Part("ledger", new Vector3(0.75f, 1.3f, 0.1f), new Vector3(0.55f, 1.15f, 0.34f), new Color(0.63f, 0.38f, 0.16f));
             Part("mask", new Vector3(0f, 2.8f, 0.1f), new Vector3(0.92f, 0.9f, 0.78f), new Color(0.78f, 0.79f, 0.72f));
-            Part("warning lamp", new Vector3(0f, 3.42f, 0.25f), new Vector3(0.3f, 0.3f, 0.3f), new Color(1f, 0.58f, 0.12f));
-            Part("left cuff", new Vector3(-0.9f, 1.4f, 0f), new Vector3(0.42f, 0.5f, 0.5f), new Color(0.72f, 0.58f, 0.33f));
-            Part("right cuff", new Vector3(0.9f, 1.4f, 0f), new Vector3(0.42f, 0.5f, 0.5f), new Color(0.72f, 0.58f, 0.33f));
+            Part("hood", new Vector3(0f, 3.12f, -0.18f), new Vector3(1.15f, 0.65f, 0.8f), new Color(0.12f, 0.15f, 0.23f));
+            Transform lamp = Part("warning lamp", new Vector3(0f, 3.56f, 0.25f), new Vector3(0.42f, 0.42f, 0.42f), new Color(1f, 0.58f, 0.12f));
+            Renderer lampRenderer = lamp.GetComponent<Renderer>();
+            if (lampRenderer != null && lampRenderer.sharedMaterial != null)
+            {
+                lampRenderer.sharedMaterial.EnableKeyword("_EMISSION");
+                lampRenderer.sharedMaterial.SetColor("_EmissionColor", new Color(1f, 0.34f, 0.04f) * 3f);
+            }
+            Light beacon = lamp.gameObject.AddComponent<Light>(); beacon.type = LightType.Point; beacon.color = new Color(1f, 0.34f, 0.04f); beacon.intensity = 5f; beacon.range = 13f;
+            Part("left arm", new Vector3(-0.82f, 1.6f, 0.03f), new Vector3(0.42f, 1.05f, 0.48f), new Color(0.18f, 0.22f, 0.32f));
+            Part("right arm", new Vector3(0.82f, 1.6f, 0.03f), new Vector3(0.42f, 1.05f, 0.48f), new Color(0.18f, 0.22f, 0.32f));
+            Part("left cuff", new Vector3(-0.9f, 1.4f, 0.18f), new Vector3(0.42f, 0.5f, 0.5f), new Color(0.72f, 0.58f, 0.33f));
+            Part("right cuff", new Vector3(0.9f, 1.4f, 0.18f), new Vector3(0.42f, 0.5f, 0.5f), new Color(0.72f, 0.58f, 0.33f));
+            Part("left boot", new Vector3(-0.42f, 0.12f, 0.12f), new Vector3(0.5f, 0.3f, 0.72f), new Color(0.1f, 0.11f, 0.14f));
+            Part("right boot", new Vector3(0.42f, 0.12f, 0.12f), new Vector3(0.5f, 0.3f, 0.72f), new Color(0.1f, 0.11f, 0.14f));
         }
 
         Transform Part(string name, Vector3 position, Vector3 scale, Color colour)
