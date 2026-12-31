@@ -32,3 +32,14 @@ upper floors have come loose; tricks pay the debt down, and upgrades take your b
   board into a snowboard and sand into a sandboard. No names, creatures or art from other games.
 - **Hazards:** enemies to dodge, near misses pay, boosters to ride through. `Hazards` references only Core and fills the Spots in LevelInfo.
 - **Shop:** banked coins buy permanent upgrades and board looks from the main menu.
+
+## Art direction (replaces "Look" above)
+Chunky, hand-made low-poly fantasy in our own designs, in the spirit of early-2000s 3D games in general.
+- **Shading:** hard facets everywhere. No shared normals, no smooth spheres or capsules, 5 to 8 sided limbs, trunks and barrels.
+  Small colour differences from facet to facet (vertex colour or a few tints), no photo textures.
+- **Light:** bright by default: clear blue sky, warm sun, crisp shadows, light haze only far away. Moody biomes are the exception.
+- **Shapes:** oversized hands, boots and heads; slightly crooked buildings; stone blocks, timber beams, thatch, barrels, leafy
+  clumps, spiky grass tufts, little rock pyramids on the ground.
+- **Camera:** optional wide skate-video lens feel (wide field of view, close and low).
+- **Ours only:** no characters, armour sets, creatures, buildings, places, logos, fonts or names from RuneScape, RuneSkate or any
+  other game or video. The skater is our own: a gravity debtor in a patched long coat, scarf, big boots and goggles.
