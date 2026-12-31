@@ -5,7 +5,8 @@ using UnityEngine;
 namespace GravityDebt.World
 {
     /// <summary>A colour on the prop texture. Each one has a few tints, picked facet by facet.</summary>
-    internal enum Swatch { Ground, Soil, Stone, Dark, Wood, Plank, Leaf, Bloom, Roof, Accent, Pale, Glow, Water, Metal, Far, FarCap }
+    internal enum Swatch { Ground, Soil, Stone, Dark, Wood, Plank, Leaf, Bloom, Roof, Accent, Pale, Glow, Water, Metal, Far, FarCap,
+        Rock, Needle, Thatch, Plaster, Trim, Grass, Dirt, Bark, Hedge, Petal, Paving }
 
     internal enum MotionKind { Sway, Bob, Spin, Traffic }
 
@@ -24,7 +25,9 @@ namespace GravityDebt.World
     /// </summary>
     internal sealed class PropBuilder
     {
-        public const int Swatches = 16, Tints = 6;
+        public const int Swatches = 27, Tints = 6;
+        /// <summary>Patterns in a mesh count from here, see Facet.shader.</summary>
+        public const float FirstPattern = 100f;
         const float Tiny = 1e-9f;
 
         readonly MeshBuilder mesh = new MeshBuilder();
@@ -258,17 +261,46 @@ namespace GravityDebt.World
 
         // ---- output ----
 
-        public Mesh ToMesh(string name)
+        /// <summary>
+        /// Colours and patterns of every corner, in mesh order. Moving parts go without a pattern: it is worked out from
+        /// world position and would swim over them.
+        /// </summary>
+        void Paint(Biome biome, List<Vector2> colours, List<Vector2> patterns)
         {
-            var result = mesh.ToMesh(name);
-            var uv = new List<Vector2>(facets.Count * 3);
             foreach (byte f in facets)
             {
                 var at = new Vector2((f / Tints + 0.5f) / Swatches, (f % Tints + 0.5f) / Tints);
-                for (int i = 0; i < 3; i++) uv.Add(at);
+                Vector2 pattern = biome == null ? Vector2.zero : BiomeCatalog.PatternOf(biome, (Swatch)(f / Tints));
+                pattern.x += FirstPattern;
+                for (int i = 0; i < 3; i++) { colours.Add(at); patterns?.Add(pattern); }
             }
+        }
+
+        public Stamp ToStamp(Biome biome)
+        {
+            var index = mesh.Triangles;
+            int n = index.Count;
+            var stamp = new Stamp { Points = new Vector3[n], Normals = new Vector3[n] };
+            for (int i = 0; i < n; i += 3)
+            {
+                Vector3 a = mesh.Points[index[i]], b = mesh.Points[index[i + 1]], c = mesh.Points[index[i + 2]], normal = Vector3.Cross(b - a, c - a).normalized;
+                stamp.Points[i] = a; stamp.Points[i + 1] = b; stamp.Points[i + 2] = c;
+                stamp.Normals[i] = stamp.Normals[i + 1] = stamp.Normals[i + 2] = normal;
+            }
+            var colours = new List<Vector2>(n); var patterns = new List<Vector2>(n);
+            Paint(biome, colours, patterns);
+            stamp.Colours = colours.ToArray(); stamp.Patterns = patterns.ToArray();
+            return stamp;
+        }
+
+        public Mesh ToMesh(string name, Biome patterned = null)
+        {
+            var result = mesh.ToMesh(name);
+            var uv = new List<Vector2>(facets.Count * 3);
+            var kinds = patterned != null ? new List<Vector2>(facets.Count * 3) : null;
+            Paint(patterned, uv, kinds);
             // MeshBuilder gives each triangle its own three corners; the test fails if that ever changes.
-            if (uv.Count == result.vertexCount) result.SetUVs(0, uv);
+            if (uv.Count == result.vertexCount) { result.SetUVs(0, uv); if (kinds != null) result.SetUVs(1, kinds); }
             else Debug.LogError(name + ": MeshBuilder no longer gives three corners per triangle, so props lose their colours");
             return result;
         }

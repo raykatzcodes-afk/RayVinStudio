@@ -49,7 +49,7 @@ namespace GravityDebt.World
         static readonly int[] NearChunks = { 10, 16, 22 };
         static readonly int[] MoverLimits = { 3, 9, 16 };
 
-        public static BiomeScenery Dress(Biome biome, DistrictPlan plan, int seed, int quality)
+        public static BiomeScenery Dress(Biome biome, DistrictPlan plan, int seed, int quality, Land land = null)
         {
             quality = Mathf.Clamp(quality, 0, 2);
             var scene = new BiomeScenery();
@@ -58,7 +58,9 @@ namespace GravityDebt.World
 
             var rng = new System.Random(LayoutPlanner.MixSeed(seed, plan.Depth, plan.Tier) ^ 0x5bd1e995);
 
-            DressSkyline(scene, biome, plan, rng, quality);
+            // Props stand on the land that Surroundings draws; only sky biomes keep floating plots.
+            if (land == null) land = new Land(plan, Kits.Of(biome).Form, Kits.Of(biome).Ponds, seed);
+            DressSkyline(scene, biome, plan, rng, quality, land);
 
             var props = new List<PropRecipe>();
             if (biome.Props != null)
@@ -78,7 +80,7 @@ namespace GravityDebt.World
                 }
                 // Each module gets an even share of what is left, so the last ones are never bare.
                 int allowance = (left - total) / (count - i), start = builder.Triangles;
-                DressModule(scene, builder, plan, plan.Modules[i], plots, props, rng, quality, start + allowance);
+                DressModule(scene, builder, plan, plan.Modules[i], plots, props, rng, quality, start + allowance, land);
                 total += builder.Triangles - start;
             }
             scene.Near.RemoveAll(b => b.IsEmpty);
@@ -86,8 +88,9 @@ namespace GravityDebt.World
         }
 
         static void DressModule(BiomeScenery scene, PropBuilder k, DistrictPlan plan, RouteModule m, List<Disc> plots,
-            List<PropRecipe> props, System.Random rng, int quality, int limit)
+            List<PropRecipe> props, System.Random rng, int quality, int limit, Land land)
         {
+            if (!land.Floats) { StandOnLand(scene, k, m, props, rng, limit, land); return; }
             // The last pass is a few big plots further out, so the space behind the front row is not empty.
             for (int row = 0; row < (quality == 0 ? 1 : 2); row++)
                 for (float z = k.R(1f, 5f); z < m.Length; z += row == 0 ? 11f : 24f)
@@ -96,7 +99,7 @@ namespace GravityDebt.World
                         // Room for the plot itself and one full prop on it.
                         if (k.Triangles + 900 > limit) return;
                         float edge = m.ReachAt(z) + Margin, r = row == 0 ? k.R(4.2f, 6.5f) : k.R(7f, 11f);
-                        float x = side * (edge + r + (row == 0 ? k.R(0.3f, 3f) : k.R(14f, 36f)));
+                        float x = side * (edge + r + (row == 0 ? k.R(9f, 14f) : k.R(14f, 36f)));
                         var at = m.ToDistrict(new Vector3(x, m.HeightAt(z), z));
                         at.y += row == 0 ? k.R(-2.2f, -0.5f) : k.R(-7f, 6f);
                         if (Room(plan, at.x, at.z) < r || Overlaps(plots, at, r)) continue;
@@ -107,6 +110,32 @@ namespace GravityDebt.World
                     }
             if (props.Exists(p => p.Floats)) AddFloaters(scene, k, plan, m, props, rng, limit);
         }
+
+        /// <summary>The biome's own props along both sides, each on the ground where it stands.</summary>
+        static void StandOnLand(BiomeScenery scene, PropBuilder k, RouteModule m, List<PropRecipe> props, System.Random rng, int limit, Land land)
+        {
+            for (int row = 0; row < 3; row++)
+                for (float z = k.R(0f, 4f); z < m.Length; z += row == 0 ? 6f : row == 1 ? 7f : 10f)
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        if (k.Triangles + 500 > limit) return;
+                        bool front = row == 0;
+                        var p = Pick(props, rng, q => !q.Floats && (front ? q.Radius < 2.2f : q.IsLarge || row == 2));
+                        if (p == null) continue;
+                        float scale = k.R(0.9f, 1.25f), reach = p.Radius * scale;
+                        float x = side * (m.ReachAt(z) + Margin + reach + (front ? k.R(0f, 2f) : row == 1 ? k.R(3f, 9f) : k.R(10f, 24f)));
+                        var at = m.ToDistrict(new Vector3(x, 0f, z));
+                        if (Room(land.Plan, at.x, at.z) < reach || land.IsWet(at.x, at.z) && !Wades(p.Name) || !land.Claim(at.x, at.z, reach * 0.85f)) continue;
+                        float low = land.HeightAt(at.x, at.z);
+                        foreach (float a in new[] { 0f, 1.57f, 3.14f, 4.71f }) low = Mathf.Min(low, land.HeightAt(at.x + Mathf.Cos(a) * reach * 0.5f, at.z + Mathf.Sin(a) * reach * 0.5f) + 0.15f);
+                        if (land.IsWet(at.x, at.z)) low = Mathf.Max(low, land.WaterAt(at.x, at.z) - (p.Name == "boat" ? 0.25f : 0.05f));
+                        k.At(at.x, low - 0.06f, at.z, m.Yaw + m.HeadingAt(z) + (side < 0 ? 90f : -90f) + k.R(-30f, 30f), scale, () => p.Draw(k));
+                        scene.Used.Add(p.Name);
+                    }
+            if (props.Exists(p => p.Floats)) AddFloaters(scene, k, land.Plan, m, props, rng, limit);
+        }
+
+        static bool Wades(string name) => name == "boat" || name == "pads" || name == "pilings" || name == "reeds" || name == "stiltroot" || name == "coralfan" || name == "coraltubes" || name == "iceblock" || name == "stilthut";
 
         static bool Overlaps(List<Disc> taken, Vector3 at, float r)
         {
@@ -200,7 +229,7 @@ namespace GravityDebt.World
         }
 
         /// <summary>Big plain shapes well away on every side of the route, a different mix for each biome.</summary>
-        static void DressSkyline(BiomeScenery scene, Biome biome, DistrictPlan plan, System.Random rng, int quality)
+        static void DressSkyline(BiomeScenery scene, Biome biome, DistrictPlan plan, System.Random rng, int quality, Land land)
         {
             var look = BiomeCatalog.LookOf(biome);
             var shapes = look.Skyline.Split('+');
@@ -222,7 +251,8 @@ namespace GravityDebt.World
                 if (Room(plan, at.x, at.z) < SkylineGap * 0.7f + wide || Overlaps(taken, at, wide * 0.6f)) continue;
                 taken.Add(new Disc(at.x, at.z, wide * 0.6f));
                 string shape = shapes[rng.Next(3) == 0 ? shapes.Length - 1 : 0];
-                k.At(at.x, at.y - tall * 0.35f, at.z, k.R(0f, 360f), tall, () => Skylines.Draw(shape, k));
+                float foot = land.Floats ? at.y - tall * 0.35f : land.FarHeight(at.x, at.z) - tall * 0.12f;
+                k.At(at.x, foot, at.z, k.R(0f, 360f), tall, () => Skylines.Draw(shape, k));
             }
             foreach (var b in builders) if (!b.IsEmpty) scene.Skyline.Add(b);
         }

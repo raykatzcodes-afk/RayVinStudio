@@ -10,8 +10,8 @@ namespace GravityDebt.World
             Add("broadleaf", 2.6f, k =>
             {
                 float h = k.R(2.4f, 3.4f), lean = k.R(-0.4f, 0.4f);
-                k.Post(Wood, 0, 0, 0, 0.45f, 0.26f, h, 6, lean);
-                k.Bar(Wood, lean, h * 0.7f, 0, lean + 1f, h + 0.6f, 0.4f, 0.15f, 0.08f);
+                k.Post(Bark, 0, 0, 0, 0.45f, 0.26f, h, 6, lean);
+                k.Bar(Bark, lean, h * 0.7f, 0, lean + 1f, h + 0.6f, 0.4f, 0.15f, 0.08f);
                 k.Blob(Leaf, lean, h + 1.1f, 0, 1.7f, 1.3f, 1.6f);
                 k.Blob(Leaf, lean + 1f, h + 0.7f, 0.5f, 1f, 0.8f, 1f, 5);
                 k.Blob(Leaf, lean - 0.8f, h + 0.9f, -0.6f, 1.1f, 0.9f, 1f, 5);
@@ -28,7 +28,7 @@ namespace GravityDebt.World
             });
             Add("weeper", 2.2f, k =>
             {
-                k.Post(Wood, 0, 0, 0, 0.5f, 0.3f, 3f, 6, 0.4f);
+                k.Post(Bark, 0, 0, 0, 0.5f, 0.3f, 3f, 6, 0.4f);
                 k.Blob(Leaf, 0.4f, 3.7f, 0, 1.7f, 0.9f, 1.7f);
                 Around(8, k.R(0, 1), a =>
                 {
@@ -39,7 +39,7 @@ namespace GravityDebt.World
             Add("palm", 2.9f, k =>
             {
                 float x = 0;
-                for (int i = 0; i < 4; i++) { k.Post(Wood, x, i * 1.1f, 0, 0.26f - i * 0.03f, 0.2f - i * 0.03f, 1.15f, 5, 0.1f + i * 0.09f); x += 0.1f + i * 0.09f; }
+                for (int i = 0; i < 4; i++) { k.Post(Bark, x, i * 1.1f, 0, 0.26f - i * 0.03f, 0.2f - i * 0.03f, 1.15f, 5, 0.1f + i * 0.09f); x += 0.1f + i * 0.09f; }
                 Around(7, k.R(0, 1), a =>
                 {
                     float c = Mathf.Cos(a), s = Mathf.Sin(a);
@@ -51,22 +51,22 @@ namespace GravityDebt.World
             });
             Add("flattop", 3f, k =>
             {
-                k.Post(Wood, 0, 0, 0, 0.35f, 0.2f, 2.2f, 5, 0.3f);
-                k.Bar(Wood, 0.3f, 2.1f, 0, 1.5f, 3.5f, 0.3f, 0.15f, 0.1f);
-                k.Bar(Wood, 0.3f, 2.1f, 0, -1f, 3.8f, -0.4f, 0.16f, 0.1f);
+                k.Post(Bark, 0, 0, 0, 0.35f, 0.2f, 2.2f, 5, 0.3f);
+                k.Bar(Bark, 0.3f, 2.1f, 0, 1.5f, 3.5f, 0.3f, 0.15f, 0.1f);
+                k.Bar(Bark, 0.3f, 2.1f, 0, -1f, 3.8f, -0.4f, 0.16f, 0.1f);
                 k.Blob(Leaf, 1.4f, 3.6f, 0.3f, 1.4f, 0.4f, 1.3f);
                 k.Blob(Leaf, -1f, 4f, -0.4f, 1.8f, 0.45f, 1.6f, 7);
             });
             Add("deadtree", 1.6f, k =>
             {
                 float l = k.R(-0.4f, 0.4f);
-                k.Post(Wood, 0, 0, 0, 0.42f, 0.2f, 2.4f, 5, l);
+                k.Post(Bark, 0, 0, 0, 0.42f, 0.2f, 2.4f, 5, l);
                 for (int i = 0; i < 4; i++)
                 {
                     float a = i * 1.7f + k.R(0, 0.6f), c = Mathf.Cos(a), s = Mathf.Sin(a), y = 1.6f + i * 0.25f;
                     var elbow = V(l * 0.8f + c * 0.8f, y + 0.7f, s * 0.8f);
-                    k.Bar(Wood, V(l * 0.8f, y, 0), elbow, 0.13f, 0.08f);
-                    k.Bar(Wood, elbow, elbow + V(c * 0.3f, 0.9f, s * 0.3f), 0.08f, 0f, 3);
+                    k.Bar(Bark, V(l * 0.8f, y, 0), elbow, 0.13f, 0.08f);
+                    k.Bar(Bark, elbow, elbow + V(c * 0.3f, 0.9f, s * 0.3f), 0.08f, 0f, 3);
                 }
             });
             Add("cane", 1.5f, k =>
@@ -81,22 +81,22 @@ namespace GravityDebt.World
             });
             Add("vinetree", 3f, k =>
             {
-                k.Post(Wood, 0, 0, 0, 0.6f, 0.4f, 5.4f, 7);
-                Around(5, 0.3f, a => k.Bar(Wood, V(Mathf.Cos(a) * 1.4f, 0, Mathf.Sin(a) * 1.4f), V(Mathf.Cos(a) * 0.3f, 1.8f, Mathf.Sin(a) * 0.3f), 0.2f, 0.12f));
+                k.Post(Bark, 0, 0, 0, 0.6f, 0.4f, 5.4f, 7);
+                Around(5, 0.3f, a => k.Bar(Bark, V(Mathf.Cos(a) * 1.4f, 0, Mathf.Sin(a) * 1.4f), V(Mathf.Cos(a) * 0.3f, 1.8f, Mathf.Sin(a) * 0.3f), 0.2f, 0.12f));
                 k.Blob(Leaf, 0, 6f, 0, 2.6f, 1f, 2.5f, 7);
                 k.Blob(Leaf, 0.5f, 7.1f, -0.3f, 1.6f, 0.8f, 1.5f);
                 Around(5, 0f, a => k.Bar(Leaf, V(Mathf.Cos(a) * 1.8f, 5.7f, Mathf.Sin(a) * 1.8f), V(Mathf.Cos(a) * 1.9f, k.R(1.6f, 3.4f), Mathf.Sin(a) * 1.9f), 0.06f, 0.03f, 3));
             });
             Add("stiltroot", 2.2f, k =>
             {
-                Around(6, 0.2f, a => k.Bar(Wood, V(Mathf.Cos(a) * 1.4f, -0.2f, Mathf.Sin(a) * 1.4f), V(0, 1.7f, 0), 0.1f, 0.14f));
-                k.Post(Wood, 0, 1.6f, 0, 0.3f, 0.2f, 1.2f, 5);
+                Around(6, 0.2f, a => k.Bar(Bark, V(Mathf.Cos(a) * 1.4f, -0.2f, Mathf.Sin(a) * 1.4f), V(0, 1.7f, 0), 0.1f, 0.14f));
+                k.Post(Bark, 0, 1.6f, 0, 0.3f, 0.2f, 1.2f, 5);
                 k.Blob(Leaf, 0, 3.4f, 0, 1.9f, 0.9f, 1.8f);
                 k.Blob(Leaf, 0.6f, 4.1f, 0.2f, 1f, 0.6f, 1f, 5);
             });
             Add("orchardtree", 1.9f, k =>
             {
-                k.Post(Wood, 0, 0, 0, 0.32f, 0.2f, 1.5f, 5, 0.15f);
+                k.Post(Bark, 0, 0, 0, 0.32f, 0.2f, 1.5f, 5, 0.15f);
                 k.Blob(Bloom, 0.1f, 2.4f, 0, 1.6f, 1.1f, 1.5f, 7);
                 k.Blob(Bloom, -0.5f, 3f, 0.4f, 0.9f, 0.7f, 0.9f, 5);
                 Around(5, 0.5f, a => k.Blob(Accent, Mathf.Cos(a) * 1.5f, k.R(1.9f, 2.6f), Mathf.Sin(a) * 1.4f, 0.14f, 0.14f, 0.14f, 4));
@@ -128,7 +128,7 @@ namespace GravityDebt.World
                 {
                     float x = k.R(-0.55f, 0.55f), z = k.R(-0.55f, 0.55f), h = k.R(1f, 1.9f);
                     k.Spike(Leaf, x, 0, z, 0.05f, h, 0.1f);
-                    if (i % 2 == 0) k.Post(Wood, x + 0.05f, h * 0.75f, z, 0.08f, 0.07f, 0.35f, 5);
+                    if (i % 2 == 0) k.Post(Bark, x + 0.05f, h * 0.75f, z, 0.08f, 0.07f, 0.35f, 5);
                 }
             });
             Add("fern", 1.1f, k => Around(7, k.R(0, 1), a =>
@@ -148,13 +148,13 @@ namespace GravityDebt.World
             });
             Add("stump", 0.9f, k =>
             {
-                k.Post(Wood, 0, 0, 0, 0.6f, 0.45f, 0.6f, 7, 0, 0, Plank);
-                Around(3, 0.4f, a => k.Bar(Wood, V(Mathf.Cos(a) * 0.8f, 0, Mathf.Sin(a) * 0.8f), V(0, 0.3f, 0), 0.05f, 0.16f));
+                k.Post(Bark, 0, 0, 0, 0.6f, 0.45f, 0.6f, 7, 0, 0, Plank);
+                Around(3, 0.4f, a => k.Bar(Bark, V(Mathf.Cos(a) * 0.8f, 0, Mathf.Sin(a) * 0.8f), V(0, 0.3f, 0), 0.05f, 0.16f));
             });
             Add("log", 1.7f, k =>
             {
-                k.Bar(Wood, -1.5f, 0.35f, 0, 1.4f, 0.35f, 0.1f, 0.36f, 0.32f, 6);
-                k.Bar(Wood, 0.3f, 0.5f, 0, 0.6f, 1.1f, 0.3f, 0.1f, 0.05f);
+                k.Bar(Bark, -1.5f, 0.35f, 0, 1.4f, 0.35f, 0.1f, 0.36f, 0.32f, 6);
+                k.Bar(Bark, 0.3f, 0.5f, 0, 0.6f, 1.1f, 0.3f, 0.1f, 0.05f);
                 k.Blob(Leaf, -0.5f, 0.68f, 0, 0.5f, 0.14f, 0.3f, 5);
             });
             Add("briar", 1.9f, k =>
@@ -193,7 +193,7 @@ namespace GravityDebt.World
             });
             Add("shelfcap", 1.3f, k =>
             {
-                k.Post(Wood, 0, 0, 0, 0.5f, 0.38f, 2.4f, 6);
+                k.Post(Bark, 0, 0, 0, 0.5f, 0.38f, 2.4f, 6);
                 for (int i = 0; i < 4; i++) k.Post(i % 2 == 0 ? Bloom : Glow, Mathf.Cos(i * 2f) * 0.5f, 0.5f + i * 0.5f, Mathf.Sin(i * 2f) * 0.5f, 0.6f, 0.35f, 0.16f, 6);
             });
             Add("coralfan", 1.4f, k =>
@@ -225,32 +225,32 @@ namespace GravityDebt.World
         static void Conifer(PropBuilder k, bool snowy)
         {
             float h = k.R(3.6f, 5.2f), l = k.R(-0.25f, 0.25f);
-            k.Post(Wood, 0, 0, 0, 0.3f, 0.2f, 1.1f, 5);
+            k.Post(Bark, 0, 0, 0, 0.3f, 0.2f, 1.1f, 5);
             for (int i = 0; i < 4; i++)
             {
                 float t = i / 4f, r = Mathf.Lerp(1.4f, 0.55f, t), y = 0.8f + t * (h - 0.8f);
-                k.Post(Leaf, l * t, y, 0, r, r * 0.25f, h * 0.36f, 7, l * 0.25f);
+                k.Post(Needle, l * t, y, 0, r, r * 0.25f, h * 0.36f, 7, l * 0.25f);
                 if (snowy) k.Post(Pale, l * t, y + h * 0.13f, 0, r * 0.8f, 0f, h * 0.27f, 6, l * 0.25f);
             }
-            if (!snowy) k.Post(Leaf, l, h, 0, 0.35f, 0f, 1.2f, 6);
+            if (!snowy) k.Post(Needle, l, h, 0, 0.35f, 0f, 1.2f, 6);
         }
 
         static void AddRocks()
         {
             Add("pebbles", 0.9f, k =>
             {
-                for (int i = 0; i < 4; i++) { float s = k.R(0.14f, 0.34f); k.Post(Stone, k.R(-0.45f, 0.45f), 0, k.R(-0.45f, 0.45f), s, 0f, s * k.R(1f, 1.7f), 4, s * 0.2f); }
+                for (int i = 0; i < 4; i++) { float s = k.R(0.14f, 0.34f); k.Post(Rock, k.R(-0.45f, 0.45f), 0, k.R(-0.45f, 0.45f), s, 0f, s * k.R(1f, 1.7f), 4, s * 0.2f); }
             });
             Add("boulder", 1.7f, k =>
             {
-                k.Blob(Stone, 0, 0.6f, 0, 1.3f, 1f, 1.15f, 6, 0.3f);
-                k.Blob(Stone, 1f, 0.25f, 0.6f, 0.55f, 0.45f, 0.5f, 5, 0.3f);
+                k.Blob(Rock, 0, 0.6f, 0, 1.3f, 1f, 1.15f, 6, 0.3f);
+                k.Blob(Rock, 1f, 0.25f, 0.6f, 0.55f, 0.45f, 0.5f, 5, 0.3f);
             });
             Add("crag", 2f, k =>
             {
-                k.Post(Stone, 0, 0, 0, 1.4f, 0.4f, k.R(3f, 4.5f), 6, k.R(-0.5f, 0.5f), 0.2f);
-                k.Post(Stone, 0.9f, 0, 0.6f, 0.9f, 0.2f, 2.2f, 5, 0.2f);
-                k.Post(Stone, -0.9f, 0, -0.4f, 0.8f, 0f, 1.6f, 5, -0.15f);
+                k.Post(Rock, 0, 0, 0, 1.4f, 0.4f, k.R(3f, 4.5f), 6, k.R(-0.5f, 0.5f), 0.2f);
+                k.Post(Rock, 0.9f, 0, 0.6f, 0.9f, 0.2f, 2.2f, 5, 0.2f);
+                k.Post(Rock, -0.9f, 0, -0.4f, 0.8f, 0f, 1.6f, 5, -0.15f);
             });
             Add("rockarch", 3f, k =>
             {
@@ -258,18 +258,18 @@ namespace GravityDebt.World
                 for (int i = 0; i < 6; i++)
                 {
                     float a = i * 30f * Mathf.Deg2Rad, b = (i + 1) * 30f * Mathf.Deg2Rad;
-                    k.Bar(i % 2 == 0 ? Stone : Soil, Mathf.Cos(a) * 2f, Mathf.Sin(a) * 3f, 0, Mathf.Cos(b) * 2f, Mathf.Sin(b) * 3f, 0.1f, w[i], w[i + 1], 5);
+                    k.Bar(i % 2 == 0 ? Rock : Soil, Mathf.Cos(a) * 2f, Mathf.Sin(a) * 3f, 0, Mathf.Cos(b) * 2f, Mathf.Sin(b) * 3f, 0.1f, w[i], w[i + 1], 5);
                 }
             });
             Add("hoodoo", 1.2f, k =>
             {
                 float y = 0, r = 0.8f;
-                for (int i = 0; i < 5; i++) { float h = k.R(0.6f, 1f), q = i == 4 ? 1.05f : k.R(0.4f, 0.75f); k.Post(i % 2 == 0 ? Stone : Soil, 0, y, 0, r, q, h, 6, k.R(-0.06f, 0.06f)); y += h; r = q; }
-                k.Post(Stone, 0, y, 0, 1.05f, 0.7f, 0.5f, 6);
+                for (int i = 0; i < 5; i++) { float h = k.R(0.6f, 1f), q = i == 4 ? 1.05f : k.R(0.4f, 0.75f); k.Post(i % 2 == 0 ? Rock : Soil, 0, y, 0, r, q, h, 6, k.R(-0.06f, 0.06f)); y += h; r = q; }
+                k.Post(Rock, 0, y, 0, 1.05f, 0.7f, 0.5f, 6);
             });
             Add("slabstack", 1.6f, k =>
             {
-                for (int i = 0; i < 4; i++) k.At(k.R(-0.12f, 0.12f), i * 0.42f, 0, k.R(-25, 25), 1, () => k.Box(i % 2 == 0 ? Stone : Soil, 0, 0, 0, 2f - i * 0.25f, 0.4f, 1.6f - i * 0.2f, 0.95f));
+                for (int i = 0; i < 4; i++) k.At(k.R(-0.12f, 0.12f), i * 0.42f, 0, k.R(-25, 25), 1, () => k.Box(i % 2 == 0 ? Rock : Soil, 0, 0, 0, 2f - i * 0.25f, 0.4f, 1.6f - i * 0.2f, 0.95f));
             });
             Add("iceshards", 1.1f, k =>
             {
@@ -294,19 +294,19 @@ namespace GravityDebt.World
             });
             Add("dripstone", 1.5f, k =>
             {
-                k.Post(Stone, 0, 0, 0, 0.9f, 0.45f, 1.2f, 7); k.Post(Stone, 0, 1.2f, 0, 0.45f, 0f, 2.2f, 6);
-                k.Post(Stone, 0.9f, 0, 0.4f, 0.45f, 0f, 1.5f, 5); k.Post(Stone, -0.7f, 0, 0.6f, 0.4f, 0f, 1f, 5);
+                k.Post(Rock, 0, 0, 0, 0.9f, 0.45f, 1.2f, 7); k.Post(Rock, 0, 1.2f, 0, 0.45f, 0f, 2.2f, 6);
+                k.Post(Rock, 0.9f, 0, 0.4f, 0.45f, 0f, 1.5f, 5); k.Post(Rock, -0.7f, 0, 0.6f, 0.4f, 0f, 1f, 5);
             });
             Add("hangrock", 1.8f, k =>
             {
-                k.Post(Stone, 0, 6f, 0, 0.05f, 1.2f, 3f, 6); k.Post(Stone, 0, 9f, 0, 1.2f, 1.6f, 0.8f, 6);
-                k.Post(Stone, 0.9f, 7.4f, 0.4f, 0.03f, 0.5f, 1.8f, 5);
+                k.Post(Rock, 0, 6f, 0, 0.05f, 1.2f, 3f, 6); k.Post(Rock, 0, 9f, 0, 1.2f, 1.6f, 0.8f, 6);
+                k.Post(Rock, 0.9f, 7.4f, 0.4f, 0.03f, 0.5f, 1.8f, 5);
             }, true);
-            Add("vent", 1.4f, k => { k.Post(Stone, 0, 0, 0, 1.1f, 0.5f, 1.7f, 7, 0.15f, 0, Glow); k.Post(Stone, -0.7f, 0, 0.5f, 0.5f, 0.25f, 0.9f, 6, 0, 0, Glow); });
+            Add("vent", 1.4f, k => { k.Post(Rock, 0, 0, 0, 1.1f, 0.5f, 1.7f, 7, 0.15f, 0, Glow); k.Post(Rock, -0.7f, 0, 0.5f, 0.5f, 0.25f, 0.9f, 6, 0, 0, Glow); });
             Add("hotpool", 2f, k =>
             {
-                k.Post(Stone, 0, 0, 0, 1.95f, 1.6f, 0.3f, 8); k.Plate(Glow, 0, 0.34f, 0, 1.35f, 8);
-                Around(7, 0f, a => k.Post(Stone, Mathf.Cos(a) * 1.45f, 0.2f, Mathf.Sin(a) * 1.45f, 0.3f, 0.15f, k.R(0.2f, 0.5f), 5));
+                k.Post(Rock, 0, 0, 0, 1.95f, 1.6f, 0.3f, 8); k.Plate(Glow, 0, 0.34f, 0, 1.35f, 8);
+                Around(7, 0f, a => k.Post(Rock, Mathf.Cos(a) * 1.45f, 0.2f, Mathf.Sin(a) * 1.45f, 0.3f, 0.15f, k.R(0.2f, 0.5f), 5));
             });
             Add("terracepool", 2.3f, k =>
             {
@@ -330,7 +330,7 @@ namespace GravityDebt.World
             Add("spiralshell", 1.4f, k =>
             {
                 float r = 1f;
-                for (int i = 0; i < 14; i++) { float a = i * 0.6f, b = a + 0.6f, q = r * 0.88f; k.Bar(i % 2 == 0 ? Pale : Stone, Mathf.Cos(a) * r, 1.15f + Mathf.Sin(a) * r, 0, Mathf.Cos(b) * q, 1.15f + Mathf.Sin(b) * q, 0, r * 0.28f, q * 0.28f, 5); r = q; }
+                for (int i = 0; i < 14; i++) { float a = i * 0.6f, b = a + 0.6f, q = r * 0.88f; k.Bar(i % 2 == 0 ? Pale : Rock, Mathf.Cos(a) * r, 1.15f + Mathf.Sin(a) * r, 0, Mathf.Cos(b) * q, 1.15f + Mathf.Sin(b) * q, 0, r * 0.28f, q * 0.28f, 5); r = q; }
             });
             Add("scallop", 0.9f, k =>
             {

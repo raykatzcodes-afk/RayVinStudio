@@ -48,7 +48,20 @@ namespace GravityDebt.World
                     break;
                 }
                 case FeatureKind.Kicker:
-                    Block(s, m, f, Surface.Accent, k => k * k);
+                {
+                    Block(s, m, f, m.Look == Look.Neon ? Surface.Accent : Surface.Ramp, k => k * k);
+                    // Bright boards along the lip and stringers down both sides, so a jump reads as one from afar.
+                    float Up(float z) { float k = Mathf.InverseLerp(f.Z, f.End, z); return m.GroundNear(f.X, z) + f.Height * k * k; }
+                    float back = f.End - Mathf.Min(0.35f, f.Length * 0.12f);
+                    s.VisualOf(Surface.Accent).Quad(new Vector3(x0, Up(back) + 0.012f, back), new Vector3(x0, Up(f.End) + 0.012f, f.End), new Vector3(x1, Up(f.End) + 0.012f, f.End), new Vector3(x1, Up(back) + 0.012f, back), Vector3.up);
+                    foreach (float x in new[] { x0, x1 })
+                    {
+                        var side = Follow(Up, f.Z + 0.2f, f.End, -0.07f, 0.8f);
+                        s.VisualOf(m.Look == Look.Neon ? Surface.Glow : Surface.Timber).Bar(Line(side, x), 0.085f);
+                        for (float z = f.Z + f.Length * 0.45f; z <= f.End; z += f.Length * 0.27f)
+                            s.VisualOf(Surface.Timber).Box(new Vector3(x - 0.09f, m.GroundNear(f.X, z) - 0.1f, z - 0.09f), new Vector3(x + 0.09f, Up(z) - 0.02f, z + 0.09f));
+                    }
+                }
                     break;
                 case FeatureKind.Funbox:
                 {
@@ -184,7 +197,6 @@ namespace GravityDebt.World
                 case ModuleKind.Spawn: Backstop(s, m, 0f, -0.7f); break;
                 case ModuleKind.Exit:
                     Backstop(s, m, m.Length, 0.7f);
-                    Gate(s, DistrictGenerator.GateZ(m), m.HeightAt(DistrictGenerator.GateZ(m)), m.Main.Half.At(DistrictGenerator.GateZ(m)) - 0.5f);
                     break;
                 case ModuleKind.Spiral: SpiralCore(s, m); break;
                 case ModuleKind.GlassPipe:
@@ -246,18 +258,6 @@ namespace GravityDebt.World
             foreach (float at in new[] { min.z, max.z })
                 stone.Blocks(new Vector3(min.x, max.y, at), new Vector3(max.x, max.y, at), new Vector3(max.x, min.y, at), new Vector3(min.x, min.y, at), at == min.z ? Vector3.back : Vector3.forward, 0.6f, 1.4f);
             s.VisualOf(Surface.Edge).Box(new Vector3(min.x - 0.1f, max.y, min.z - 0.1f), new Vector3(max.x + 0.1f, max.y + 0.18f, max.z + 0.1f));
-        }
-
-        static void Gate(ModuleShape s, float z, float y, float half)
-        {
-            var gate = s.VisualOf(Surface.Gate);
-            foreach (float side in new[] { -1f, 1f })
-            {
-                gate.Prism(new Vector3(side * half, y - 0.3f, z), 5.3f, 0.45f, 0.34f, 6, 3);
-                s.VisualOf(Surface.Masonry).Box(new Vector3(side * half - 0.7f, y - 0.3f, z - 0.7f), new Vector3(side * half + 0.7f, y + 0.4f, z + 0.7f));
-            }
-            gate.Box(new Vector3(-half - 0.8f, y + 5f, z - 0.4f), new Vector3(half + 0.8f, y + 5.7f, z + 0.4f));
-            s.VisualOf(Surface.Accent).Taper(new Vector3(0f, y + 6.7f, z), 0.1f, 0.1f, 1f, 12f);
         }
 
         /// <summary>The trunk, tower or shaft a spiral winds round.</summary>

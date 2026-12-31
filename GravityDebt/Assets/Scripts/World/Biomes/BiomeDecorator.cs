@@ -21,16 +21,19 @@ namespace GravityDebt.World
         public static int MaterialCount => Cache.Count;
 
         /// <summary>Parent must have the district's own origin and axes. Everything made goes under it.</summary>
-        public static void Decorate(Biome biome, DistrictPlan plan, int seed, Transform parent, GeneratedMeshes meshes)
+        public static void Decorate(Biome biome, DistrictPlan plan, int seed, Transform parent, GeneratedMeshes meshes) => Decorate(biome, plan, seed, parent, meshes, null);
+
+        /// <summary>The same, standing on land that is already made.</summary>
+        internal static void Decorate(Biome biome, DistrictPlan plan, int seed, Transform parent, GeneratedMeshes meshes, Land land)
         {
-            var scene = BiomeDresser.Dress(biome, plan, seed, GameSettings.Quality);
+            var scene = BiomeDresser.Dress(biome, plan, seed, GameSettings.Quality, land);
             var root = new GameObject("Props - " + biome.Name).transform;
             root.SetParent(parent, false);
             var motion = root.gameObject.AddComponent<BiomeMotion>();
             var material = Take(biome);
             motion.Hold(biome.Id);
 
-            for (int i = 0; i < scene.Near.Count; i++) Draw("Props " + i, scene.Near[i], root, meshes, material, true);
+            for (int i = 0; i < scene.Near.Count; i++) Draw("Props " + i, scene.Near[i], root, meshes, material, true, biome);
             for (int i = 0; i < scene.Skyline.Count; i++) Draw("Skyline " + i, scene.Skyline[i], root, meshes, material, false);
             foreach (var mover in scene.Movers)
             {
@@ -40,11 +43,11 @@ namespace GravityDebt.World
             }
         }
 
-        static Transform Draw(string name, PropBuilder shape, Transform root, GeneratedMeshes meshes, Material material, bool shadows)
+        static Transform Draw(string name, PropBuilder shape, Transform root, GeneratedMeshes meshes, Material material, bool shadows, Biome patterned = null)
         {
             var piece = new GameObject(name).transform;
             piece.SetParent(root, false);
-            piece.gameObject.AddComponent<MeshFilter>().sharedMesh = meshes.Own(shape.ToMesh(name));
+            piece.gameObject.AddComponent<MeshFilter>().sharedMesh = meshes.Own(shape.ToMesh(name, patterned));
             var renderer = piece.gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -54,7 +57,7 @@ namespace GravityDebt.World
 
         // ---- one material per biome, its colours in a tiny texture ----
 
-        static Material Take(Biome biome)
+        internal static Material Take(Biome biome)
         {
             if (!Cache.TryGetValue(biome.Id, out var shared) || shared.Material == null)
             {
@@ -115,7 +118,7 @@ namespace GravityDebt.World
         /// <summary>Small steps lighter and darker, leaning warm one way and cool the other.</summary>
         static Color Tint(Color c, int step)
         {
-            float t = step / (PropBuilder.Tints - 1f) * 2f - 1f, light = 1f + t * 0.1f;
+            float t = step / (PropBuilder.Tints - 1f) * 2f - 1f, light = 1f + t * 0.12f;
             return new Color(Mathf.Clamp01(c.r * (light + t * 0.02f)), Mathf.Clamp01(c.g * light), Mathf.Clamp01(c.b * (light - t * 0.03f)), 1f);
         }
 

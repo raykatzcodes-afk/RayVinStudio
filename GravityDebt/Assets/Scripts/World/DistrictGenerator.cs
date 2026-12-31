@@ -69,7 +69,10 @@ namespace GravityDebt.World
             foreach (var spot in plan.BoosterSpots) info.BoosterSpots.Add(ToWorld(spot, root));
 
             DistrictAtmosphere.Apply(biome);
-            BiomeDecorator.Decorate(biome, plan, seed, root, meshes);
+            var land = new Land(plan, Kits.Of(biome).Form, Kits.Of(biome).Ponds, seed);
+            Surroundings.Build(biome, land, seed, GameSettings.Quality, root, meshes);
+            Fittings.Build(biome, plan, land, root, meshes, info.Checkpoints);
+            BiomeDecorator.Decorate(biome, plan, seed, root, meshes, land);
             // Colliders just placed must be where queries expect them if the rider spawns this frame.
             Physics.SyncTransforms();
             return info;
@@ -181,27 +184,42 @@ namespace GravityDebt.World
             box.size = size;
         }
 
-        /// <summary>Six-sided token standing on its edge.</summary>
+        /// <summary>A thick, milled ten-sided coin standing on its edge, with a raised rim and a balance weight struck on it.</summary>
         static Mesh CoinMesh()
         {
-            const int sides = 6;
-            const float radius = 0.35f, half = 0.06f;
-            var builder = new MeshBuilder();
-            Vector3 Corner(int i, float z, float r = radius)
+            const int sides = 10;
+            const float radius = 0.27f, half = 0.045f, dish = 0.026f;
+            var builder = new MeshBuilder { TintSpread = 1f };
+            Vector3 Corner(int i, float r, float z)
             {
-                float a = i * Mathf.PI * 2f / sides;
+                float a = (i + 0.5f) * Mathf.PI * 2f / sides;
                 return new Vector3(Mathf.Sin(a) * r, Mathf.Cos(a) * r, z);
             }
             for (int i = 0; i < sides; i++)
             {
-                Vector3 a = Corner(i, half), b = Corner(i + 1, half), back = Vector3.back * half * 2f;
-                builder.Quad(a, b, b + back, a + back, a + b - Vector3.forward * half * 2f);
-                // A raised middle on both faces, so it glints as it turns.
+                builder.Quad(Corner(i, radius, half), Corner(i + 1, radius, half), Corner(i + 1, radius, -half), Corner(i, radius, -half), Corner(i, 1f, 0f) + Corner(i + 1, 1f, 0f));
                 foreach (float face in new[] { -1f, 1f })
                 {
-                    Vector3 c = Corner(i, face * half), d = Corner(i + 1, face * half), e = Corner(i + 1, face * half * 1.8f, radius * 0.55f), f = Corner(i, face * half * 1.8f, radius * 0.55f);
-                    builder.Quad(c, d, e, f, Vector3.forward * face);
-                    builder.Quad(new Vector3(0f, 0f, face * half * 1.8f), f, e, new Vector3(0f, 0f, face * half * 1.8f), Vector3.forward * face);
+                    Vector3 o = Vector3.forward * face, c = o * dish;
+                    builder.Quad(Corner(i, radius, face * half), Corner(i + 1, radius, face * half), Corner(i + 1, radius * 0.82f, face * half), Corner(i, radius * 0.82f, face * half), o);
+                    builder.Quad(Corner(i, radius * 0.82f, face * half), Corner(i + 1, radius * 0.82f, face * half), Corner(i + 1, radius * 0.74f, face * dish), Corner(i, radius * 0.74f, face * dish), o - Corner(i, 1f, 0f));
+                    builder.Quad(c, Corner(i, radius * 0.74f, face * dish), Corner(i + 1, radius * 0.74f, face * dish), c, o);
+                }
+            }
+            // The weight: a flared block with a ring on top.
+            foreach (float face in new[] { -1f, 1f })
+            {
+                float z = face * (dish + 0.022f);
+                Vector3 P(float x, float y, float d = 0f) => new Vector3(x, y, z - face * d);
+                Vector3 a = P(-0.055f, 0.03f), b = P(0.055f, 0.03f), c = P(0.1f, -0.11f), d = P(-0.1f, -0.11f), o = Vector3.forward * face;
+                Vector3 A = P(-0.07f, 0.045f, 0.03f), B = P(0.07f, 0.045f, 0.03f), C = P(0.12f, -0.125f, 0.03f), D = P(-0.12f, -0.125f, 0.03f);
+                builder.Quad(a, b, c, d, o);
+                builder.Quad(a, b, B, A, Vector3.up + o * 0.3f); builder.Quad(b, c, C, B, Vector3.right + o * 0.3f);
+                builder.Quad(c, d, D, C, Vector3.down + o * 0.3f); builder.Quad(d, a, A, D, Vector3.left + o * 0.3f);
+                for (int i = 0; i < 6; i++)
+                {
+                    Vector3 R(int k, float r) => P(Mathf.Sin(k * Mathf.PI / 3f) * r, 0.085f + Mathf.Cos(k * Mathf.PI / 3f) * r);
+                    builder.Quad(R(i, 0.05f), R(i + 1, 0.05f), R(i + 1, 0.026f), R(i, 0.026f), o);
                 }
             }
             return builder.ToMesh("Coin");

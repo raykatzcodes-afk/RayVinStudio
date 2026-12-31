@@ -14,9 +14,12 @@ namespace GravityDebt.World
         public readonly Dictionary<Surface, MeshBuilder> Visual = new Dictionary<Surface, MeshBuilder>();
         public readonly List<Vector3[]> GrindLines = new List<Vector3[]>();
 
-        public ModuleShape(Func<Vector3, Vector3> warp = null)
+        readonly Func<Vector3, float> wear;
+
+        public ModuleShape(Func<Vector3, Vector3> warp = null, Func<Vector3, float> wear = null)
         {
             this.warp = warp;
+            this.wear = wear;
             Solid = new MeshBuilder { Warp = warp };
             SolidWater = new MeshBuilder { Warp = warp };
         }
@@ -24,8 +27,10 @@ namespace GravityDebt.World
         public MeshBuilder VisualOf(Surface s)
         {
             if (Visual.TryGetValue(s, out var builder)) return builder;
-            float spread = s == Surface.Timber || s == Surface.Masonry ? 1f : s == Surface.Glow || s == Surface.Rail ? 0.15f : 0.55f;
-            return Visual[s] = new MeshBuilder { Warp = warp, TintSpread = spread };
+            // The shader varies wide floors by itself; a tint per facet would show as big squares there.
+            float spread = s == Surface.Ground || s == Surface.Water ? 0f : s == Surface.Ramp || s == Surface.Glow || s == Surface.Rail ? 0.15f
+                : s == Surface.Timber || s == Surface.Masonry ? 0.8f : 0.4f;
+            return Visual[s] = new MeshBuilder { Warp = warp, TintSpread = spread, Wear = s == Surface.Ground ? wear : null };
         }
 
         public void Grind(IReadOnlyList<Vector3> line)
@@ -51,7 +56,7 @@ namespace GravityDebt.World
         {
             if (m.IsHub)
             {
-                var hub = new ModuleShape();
+                var hub = new ModuleShape(null, p => Wear(m, p));
                 var previous = m.Index > 0 ? plan.Modules[m.Index - 1] : null;
                 var next = m.Index + 1 < plan.Modules.Count ? plan.Modules[m.Index + 1] : null;
                 ShapeHub(hub, m, previous, next);
@@ -59,7 +64,7 @@ namespace GravityDebt.World
                 return hub;
             }
 
-            var shape = new ModuleShape(m.Bends.Count == 0 ? (Func<Vector3, Vector3>)null : m.Curl);
+            var shape = new ModuleShape(m.Bends.Count == 0 ? (Func<Vector3, Vector3>)null : m.Curl, p => Wear(m, p));
             for (int i = 0; i < m.Strips.Count; i++)
             {
                 var strip = m.Strips[i];
@@ -72,6 +77,32 @@ namespace GravityDebt.World
             foreach (var feature in m.Features) ShapeFeature(shape, m, feature);
             Dress(shape, m);
             return shape;
+        }
+
+        // ---- wear ----
+
+        /// <summary>
+        /// Where feet and wheels have worn the ground: a wandering path down open country, dirt gathered along the
+        /// edges of paving. It fades to the same value at every seam.
+        /// </summary>
+        static float Wear(RouteModule m, Vector3 p)
+        {
+            if (m.IsHub)
+            {
+                float side = Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.z - m.HubHalf)) / m.HubHalf;
+                return 0.62f * Mathf.InverseLerp(0.72f, 1f, side) + 0.3f * Mathf.PerlinNoise(p.x * 0.11f + m.Index * 7f, p.z * 0.11f);
+            }
+            float centre = 0f, half = 6f, best = float.MaxValue;
+            foreach (var strip in m.Strips)
+            {
+                float c = strip.Centre.At(p.z), off = Mathf.Abs(p.x - c);
+                if (off < best) { best = off; centre = c; half = strip.Half.At(p.z); }
+            }
+            float seam = Mathf.Clamp01(Mathf.Min(p.z, m.Length - p.z) / 9f), x = p.x - centre;
+            float edge = Mathf.InverseLerp(0.7f, 1f, Mathf.Abs(x) / half);
+            if (m.Look != Look.Earth) return 0.62f * edge + 0.28f * seam * Mathf.PerlinNoise(p.x * 0.13f + m.Index * 5f, p.z * 0.09f);
+            float path = half * 0.34f * seam * Mathf.Sin(p.z * 0.085f + m.Index * 1.9f), wide = Mathf.Lerp(1.7f, 2.6f, Mathf.InverseLerp(5f, 14f, half));
+            return Mathf.Max(0.95f * Mathf.Clamp01(1.5f - Mathf.Abs(x - path) / wide), 0.45f * edge);
         }
 
         // ---- sampling ----
@@ -223,7 +254,19 @@ namespace GravityDebt.World
             var wall = s.VisualOf(surface);
             foreach (float side in new[] { -1f, 1f })
                 Courses(wall, rows, z => At(strip, z, side), depth, timber || neon ? 1 : 4, Vector3.right * side);
-            wall.Sheet(rows.Count, 2, (r, c) => At(strip, rows[r], c * 2f - 1f, depth), true);
+            if (strip.Section == SectionKind.Pipe)
+            {
+                // The underside follows the pipe. Its collider is flat from lip to lip though, so a lattice there shows
+                // the rider what they would bump into while letting the sky through.
+                var under = Columns(strip, 2f, 4);
+                wall.Sheet(rows.Count, under.Count, (r, c) => At(strip, rows[r], under[c], depth), true);
+                var lath = s.VisualOf(neon ? Surface.Glow : Surface.Timber);
+                foreach (float k in new[] { 0.2f, 0.4f, 0.6f, 0.8f })
+                    lath.Bar(rows.ConvertAll(z => Vector3.Lerp(At(strip, z, -1f, SolidDepth), At(strip, z, 1f, SolidDepth), k)), 0.035f);
+                for (int i = 1; i < rows.Count - 1; i++)
+                    if (At(strip, rows[i], 1f).y - strip.ProfileAt(rows[i]) > 3.5f) lath.Bar(new[] { At(strip, rows[i], -1f, SolidDepth), At(strip, rows[i], 1f, SolidDepth) }, 0.05f);
+            }
+            else wall.Sheet(rows.Count, 2, (r, c) => At(strip, rows[r], c * 2f - 1f, depth), true);
             CapEnds(wall, strip, z0, z1, depth);
 
             float hang = Hang(m, 11f);
@@ -237,7 +280,7 @@ namespace GravityDebt.World
                 foreach (float side in new[] { -1f, 1f })
                     wall.Bar(rows.ConvertAll(z => At(strip, z, side, 0.3f) - Vector3.right * side * 0.12f), 0.17f);
                 // Trestles: two raked legs, a cap and a brace.
-                for (float z = z0 + 2.5f; z < z1 - 1f; z += 7f)
+                for (float z = z0 + 2.5f; z < z1 - 1f && strip.Section != SectionKind.Pipe; z += 7f)
                 {
                     Vector3 a = At(strip, z, -1f, 0.5f), b = At(strip, z, 1f, 0.5f);
                     wall.Bar(new[] { a, b }, 0.15f);
@@ -407,7 +450,10 @@ namespace GravityDebt.World
             var hubba = Follow(z => m.HeightAt(z), start - 1f, end + 1f, 0.45f);
             foreach (float side in new[] { -1f, 1f })
             {
-                s.Both(Surface.Accent, b => Beam(b, hubba, side * half - 0.22f, side * half + 0.22f, 1.2f));
+                s.Solid.Append(Built(b => Beam(b, hubba, side * half - 0.22f, side * half + 0.22f, 1.2f)), p => p);
+                // Stone sides with a painted edge to slide on.
+                Beam(s.VisualOf(m.Look == Look.Timber ? Surface.Timber : m.Look == Look.Neon ? Surface.Edge : Surface.Masonry), hubba.ConvertAll(p => p - new Vector2(0f, 0.09f)), side * half - 0.2f, side * half + 0.2f, 1.1f);
+                Beam(s.VisualOf(Surface.Rail), hubba, side * half - 0.23f, side * half + 0.23f, 0.1f);
                 s.Grind(Line(hubba, side * half));
             }
             Rail(s, new[] { new Vector3(0f, top + 0.7f, start - 0.6f), new Vector3(0f, foot + 0.7f, end + 0.6f) },
@@ -415,6 +461,8 @@ namespace GravityDebt.World
         }
 
         // ---- small parts ----
+
+        static MeshBuilder Built(Action<MeshBuilder> draw) { var b = new MeshBuilder(); draw(b); return b; }
 
         static List<Vector2> Follow(Func<float, float> height, float z0, float z1, float above, float step = 0.8f)
         {
@@ -455,8 +503,9 @@ namespace GravityDebt.World
             var bar = s.VisualOf(Surface.Rail);
             bar.Bar(points, half);
             Vector3 first = points[0], last = points[points.Count - 1];
+            // Turned knobs on the ends, and a brighter core line under the rail.
             foreach (var end in new[] { first, last })
-                s.VisualOf(Surface.Accent).Box(end - Vector3.one * (half * 1.7f), end + Vector3.one * (half * 1.7f));
+                s.VisualOf(Surface.Accent).Prism(end - Vector3.up * half * 2f, half * 4f, half * 2f, half * 2f, 6);
             int posts = Mathf.Max(1, Mathf.RoundToInt((last.z - first.z) / 2.6f)), at = 1;
             for (int n = 0; n <= posts; n++)
             {
@@ -466,6 +515,9 @@ namespace GravityDebt.World
                 float ground = baseHeight(z);
                 if (float.IsNaN(ground) || p.y - ground < 0.05f) continue;
                 bar.Box(new Vector3(p.x - 0.045f, ground - 0.05f, z - 0.045f), new Vector3(p.x + 0.045f, p.y, z + 0.045f));
+                // Foot plate and collar.
+                s.VisualOf(Surface.Edge).Box(new Vector3(p.x - 0.15f, ground - 0.05f, z - 0.15f), new Vector3(p.x + 0.15f, ground + 0.05f, z + 0.15f));
+                if (p.y - ground > 0.25f) s.VisualOf(Surface.Accent).Box(new Vector3(p.x - 0.08f, p.y - half - 0.12f, z - 0.08f), new Vector3(p.x + 0.08f, p.y - half, z + 0.08f));
             }
             s.Grind(points);
         }

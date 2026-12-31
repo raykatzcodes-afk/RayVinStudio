@@ -73,7 +73,6 @@ namespace GravityDebt.World
                 s.Both(m.Look == Look.Neon ? Surface.Edge : Surface.Masonry, b => b.Box(min, max));
             }
 
-            if (m.Kind == ModuleKind.Exit) Gate(s, DistrictGenerator.GateZ(m), 0f, 4.2f);
         }
 
         /// <summary>A point given in a frame where the wanted side is on the right, turned back into the hub.</summary>

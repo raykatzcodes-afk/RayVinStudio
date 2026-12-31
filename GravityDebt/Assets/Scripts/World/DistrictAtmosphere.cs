@@ -24,17 +24,18 @@ namespace GravityDebt.World
             RenderSettings.fogColor = theme.Horizon;
             RenderSettings.fogDensity = theme.FogDensity;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Color.Lerp(theme.Sky, Color.white, 0.3f);
-            RenderSettings.ambientEquatorColor = theme.Horizon * 0.62f;
-            RenderSettings.ambientGroundColor = theme.Masonry * 0.55f;
+            // Even a cave has to show its own colours, so the darkest themes are lifted.
+            RenderSettings.ambientSkyColor = Lift(Color.Lerp(theme.Sky, Color.white, 0.34f), 0.52f);
+            RenderSettings.ambientEquatorColor = Lift(Color.Lerp(theme.Horizon, theme.Sun, 0.25f) * 0.72f, 0.46f);
+            RenderSettings.ambientGroundColor = Lift(theme.Masonry * 0.62f, 0.36f);
 
             var light = Sun();
             light.type = LightType.Directional;
-            light.color = theme.Sun;
-            light.intensity = 1.25f;
-            light.shadows = LightShadows.Hard;
+            light.color = Color.Lerp(theme.Sun, new Color(1f, 0.9f, 0.7f), 0.3f);
+            light.intensity = 1.6f;
+            light.shadows = LightShadows.Soft;
             light.shadowResolution = LightShadowResolution.VeryHigh;
-            light.shadowStrength = 0.7f;
+            light.shadowStrength = 0.78f;
             light.transform.rotation = Quaternion.Euler(theme.SunPitch, theme.SunYaw, 0f);
             RenderSettings.sun = light;
         }
@@ -51,6 +52,12 @@ namespace GravityDebt.World
         // For callers that only know the depth: the biome of the latest Build stays in force.
         public static void Apply(int depth) { if (current != null) Apply(current); }
         public static void ApplyTo(Camera camera, int depth) { if (current != null) ApplyTo(camera, current); }
+
+        static Color Lift(Color c, float least)
+        {
+            float missing = Mathf.Max(0f, least - c.maxColorComponent);
+            return new Color(c.r + missing * 0.9f, c.g + missing * 0.92f, c.b + missing);
+        }
 
         static Light Sun()
         {

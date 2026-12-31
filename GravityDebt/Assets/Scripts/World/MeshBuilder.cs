@@ -19,10 +19,15 @@ namespace GravityDebt.World
         readonly List<Vector3> points = new List<Vector3>();
         readonly List<int> triangles = new List<int>();
         readonly List<byte> tints = new List<byte>();       // one per triangle
+        readonly List<float> wear = new List<float>();      // one per point, or none at all
         uint tintState = 2463534242u;
 
         /// <summary>Applied to every point as it is added, after the winding is settled.</summary>
         public Func<Vector3, Vector3> Warp;
+        /// <summary>
+        /// How worn the ground is at a point, 0 to 1, asked before Warp. The Facet shader shows its second ground there.
+        /// </summary>
+        public Func<Vector3, float> Wear;
         /// <summary>0 = one flat colour, 1 = the whole tint strip.</summary>
         public float TintSpread = 0.6f;
 
@@ -39,8 +44,15 @@ namespace GravityDebt.World
 
         int Point(Vector3 p)
         {
+            if (Wear != null) SetWear(points.Count, Wear(p));
             points.Add(Warp != null ? Warp(p) : p);
             return points.Count - 1;
+        }
+
+        void SetWear(int point, float amount)
+        {
+            while (wear.Count < point) wear.Add(0f);
+            wear.Add(Mathf.Clamp01(amount));
         }
 
         void Triangle(int a, int b, int c, byte tint)
@@ -211,7 +223,9 @@ namespace GravityDebt.World
         public void Append(MeshBuilder other, Func<Vector3, Vector3> move)
         {
             int start = points.Count;
-            foreach (var p in other.points) Point(move(p));
+            if (other.wear.Count > 0) while (wear.Count < start) wear.Add(0f);
+            foreach (var p in other.points) points.Add(Warp != null ? Warp(move(p)) : move(p));
+            for (int i = 0; i < other.wear.Count; i++) wear.Add(other.wear[i]);
             foreach (int t in other.triangles) triangles.Add(start + t);
             tints.AddRange(other.tints);
         }
@@ -237,6 +251,16 @@ namespace GravityDebt.World
             mesh.SetVertices(corners);
             mesh.SetNormals(normals);
             mesh.SetUVs(0, uv);
+            if (wear.Count > 0)
+            {
+                var colours = new Color32[n];
+                for (int i = 0; i < n; i++)
+                {
+                    float w = triangles[i] < wear.Count ? wear[triangles[i]] : 0f;
+                    colours[i] = new Color32(255, 255, 255, (byte)(255f * (1f - w)));
+                }
+                mesh.SetColors(colours);
+            }
             mesh.SetTriangles(index, 0);
             mesh.RecalculateBounds();
             return mesh;
