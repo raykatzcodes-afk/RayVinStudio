@@ -37,6 +37,7 @@ namespace GravityDebt.Board
         RiderFigure figure;
         Transform whole, boardPivot;
         RideKind kind;
+        RiderClass rider;
         bool built, tumbling;
         BoardPose pose;
 
@@ -78,6 +79,16 @@ namespace GravityDebt.Board
 
         public void ApplyTier(BoardTier tier) { Build(); board.SetTier(tier); PlaceTail(); }
 
+        public void SetRiderClass(RiderClass value)
+        {
+            Build();
+            if (rider == value) return;
+            rider = value;
+            board.SetRider(value);
+            PlaceTail();
+            ResetPose();
+        }
+
         public void SetRideKind(RideKind newKind)
         {
             Build();
@@ -112,7 +123,7 @@ namespace GravityDebt.Board
         {
             sinceCatch = 0f;
             float yaw = Mathf.Abs(TrickNamer.FlipRotation(flip).y);
-            if (!board.Strapped && Mathf.Abs(yaw - 180f) < 1f) board.Reverse();
+            if (!board.Strapped && !board.IsBike && Mathf.Abs(yaw - 180f) < 1f) board.Reverse();
         }
 
         public void Land(float impact)
@@ -159,6 +170,8 @@ namespace GravityDebt.Board
             sincePop = sinceCatch = sinceDash = sinceLand = 10f;
             boardLean = Quaternion.identity;
             board.Straighten();
+            crankAngle = barAngle = tableLean = 0f;
+            board.TurnBike(0f, 0f, 0f);
             whole.localPosition = boardPivot.localPosition = Vector3.zero;
             whole.localRotation = boardPivot.localRotation = Quaternion.identity;
             figure.ResetCloth();
@@ -263,13 +276,14 @@ namespace GravityDebt.Board
             float mirror = goofy ? -1f : 1f;
             for (float left = Mathf.Min(dt, 0.12f); left > 0f; left -= 0.01f)
                 Spring(ref leanNow, ref leanSpeed, -steer * (air ? 6f : 19f) - pose.Balance * 27f, 3.2f, 0.72f, Mathf.Min(left, 0.01f));
-            PoseBoard(mirror, air, dt);
+            if (board.IsBike) PoseBike(mirror, air, dt); else PoseBoard(mirror, air, dt);
 
             FeetJob newJob = FeetJob.Planted;
-            if (pose.PushCycle >= 0f && kind == RideKind.Street) newJob = (mirror > 0f ? pose.PushLeft : !pose.PushLeft) ? FeetJob.PushFront : FeetJob.PushRear;
+            if (board.IsBike) newJob = FeetJob.Planted;
+            else if (pose.PushCycle >= 0f && PushesWithAFoot) newJob = (mirror > 0f ? pose.PushLeft : !pose.PushLeft) ? FeetJob.PushFront : FeetJob.PushRear;
             else if (pose.Flipping && !board.Strapped) newJob = FeetJob.Flicking;
 
-            FigurePose p = WantedPose(mirror, air, newJob);
+            FigurePose p = board.IsBike ? BikePose(mirror, air) : WantedPose(mirror, air, newJob);
             if (!hasShown)
             {
                 shown = p;
@@ -318,8 +332,9 @@ namespace GravityDebt.Board
             gripFront = Mathf.MoveTowards(gripFront, frontGrab ? 1f : 0f, dt * 7f);
             gripRear = Mathf.MoveTowards(gripRear, pose.Grab != GrabType.None && !frontGrab ? 1f : 0f, dt * 7f);
             FigurePose drawn = shown;
-            drawn.HandFront = Vector3.Lerp(shown.HandFront, grabFront, Mathf.SmoothStep(0f, 1f, gripFront));
-            drawn.HandRear = Vector3.Lerp(shown.HandRear, grabRear, Mathf.SmoothStep(0f, 1f, gripRear));
+            if (board.IsBike) { drawn.HandFront = p.HandFront; drawn.HandRear = p.HandRear; }     // hands never lag behind the grips
+            else drawn.HandFront = Vector3.Lerp(shown.HandFront, grabFront, Mathf.SmoothStep(0f, 1f, gripFront));
+            if (!board.IsBike) drawn.HandRear = Vector3.Lerp(shown.HandRear, grabRear, Mathf.SmoothStep(0f, 1f, gripRear));
             figure.Apply(drawn, goofy, Vector3.zero, Quaternion.Euler(0f, 0f, leanNow), dt);
         }
 

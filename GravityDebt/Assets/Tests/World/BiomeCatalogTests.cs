@@ -36,6 +36,19 @@ namespace GravityDebt.World.Tests
         }
 
         [Test]
+        public void EveryRunStartsInTheTownAndItsPlacesAreAllThere()
+        {
+            foreach (int seed in new[] { 1, 11, 23, 99, 296, 518, 4242, 90001 })
+            {
+                var town = BiomeCatalog.Pick(seed, 1, BoardTier.Skateboard);
+                Assert.AreEqual(StarterTownMap.BiomeId, town.Id);
+                var plan = LayoutPlanner.Plan(seed, 1, BoardTier.Skateboard, town.Style);
+                var used = BiomeDresser.Dress(town, plan, seed, 0).Used;
+                foreach (var place in StarterTownMap.Landmarks) Assert.IsTrue(used.Contains(place.Name), "seed " + seed + ": " + place.Name);
+            }
+        }
+
+        [Test]
         public void SkylinesDiffer()
         {
             var seen = BiomeCatalog.All.Select(b => BiomeCatalog.LookOf(b)).Select(l => l.Skyline + l.SkylineHeight);

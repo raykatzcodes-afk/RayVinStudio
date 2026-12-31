@@ -26,6 +26,7 @@ namespace GravityDebt.App
         GameUi ui;
         SynthAudio sound;
         bool shopOpen;
+        RiderClass selectedClass = RiderClass.Skater;
 
         public RunDirector Director { get; private set; }
         public RiderController Rider { get; private set; }
@@ -44,11 +45,14 @@ namespace GravityDebt.App
             BuildDistrict(MenuSeed, 1, BoardTier.Skateboard);   // something to look at behind the menu
 
             ui = GameUi.Create(Director, Rider, Director.Shop);
+            ui.RiderClassSelected += SetRiderClass;
+            ui.SetRiderClass(selectedClass);
+            ApplySelectedStats(Director.Stats);
             ShowTricks();
             sound = SynthAudio.Create(Rider, Director.Phase);
             AnnounceLevel();
 
-            Director.StatsChanged += Rider.ApplyStats;
+            Director.StatsChanged += ApplySelectedStats;
             Director.DistrictRequested += BuildDistrict;
             Director.Shop.Changed += WearStyle;
             ui.PauseRequested += OnPause;
@@ -69,6 +73,8 @@ namespace GravityDebt.App
             GameEvents.CheckpointReached -= OnCheckpoint;
             GameSettings.Changed -= ApplyDisplay;
             GameSettings.Changed -= ShowTricks;
+            if (Director != null) Director.StatsChanged -= ApplySelectedStats;
+            if (ui != null) ui.RiderClassSelected -= SetRiderClass;
             Time.timeScale = 1f;
         }
 
@@ -121,8 +127,24 @@ namespace GravityDebt.App
             sound.SetBiome(Level.BiomeId, Level.RideKind);
         }
 
+        void SetRiderClass(RiderClass value)
+        {
+            selectedClass = value;
+            if (ui != null) ui.SetRiderClass(value);
+            ApplySelectedStats(Director.Stats);
+            ShowTricks();
+        }
+
+        void ApplySelectedStats(BoardStats source)
+        {
+            if (source == null || Rider == null) return;
+            BoardStats chosen = source.Copy();
+            chosen.Class = selectedClass;
+            Rider.ApplyStats(chosen);
+        }
+
         /// <summary>The flicks mirror with the stance, so this runs again when settings change.</summary>
-        void ShowTricks() => ui.SetTrickGuide(TrickGuide.All.Select(t => (t.Name, t.Gamepad, t.Keyboard)).ToList());
+        void ShowTricks() => ui.SetTrickGuide(TrickGuide.All.Select(t => (RideNames.Show(t.Name, selectedClass), t.Gamepad, t.Keyboard)).ToList());
 
         void WearStyle() => Rider.SetStyle(Director.Shop.Style);
 

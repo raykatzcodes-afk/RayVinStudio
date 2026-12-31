@@ -8,6 +8,9 @@ namespace GravityDebt.Core
     public sealed class TrickEntry
     {
         public string Name = "";
+        /// <summary>The name to print, empty when it is the same.</summary>
+        public string Shown = "";
+        public string Title => string.IsNullOrEmpty(Shown) ? Name ?? "" : Shown;
         /// <summary>Before and after the combo multiplier. Keep them apart on screen.</summary>
         public int BaseScore, FinalScore;
         public float Cleanliness;

@@ -4,6 +4,13 @@ using UnityEngine;
 namespace GravityDebt.Core
 {
     public enum RiderState { Grounded, Airborne, Grinding, Gliding, Bailed }
+    public enum RiderClass { Skater, BMX, Moonboard }
+
+    public static class RiderClasses
+    {
+        public static RiderClass Next(RiderClass value) => value == RiderClass.Skater ? RiderClass.BMX
+            : value == RiderClass.BMX ? RiderClass.Moonboard : RiderClass.Skater;
+    }
 
     public interface IRider
     {

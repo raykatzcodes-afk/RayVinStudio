@@ -203,7 +203,7 @@ namespace GravityDebt.UI
         public void Show(TrickEntry entry)
         {
             bool any = Exists(entry);
-            name.text = any ? entry.Name : "None yet";
+            name.text = any ? entry.Title : "None yet";
             basis.text = any ? Hud.Format(entry.BaseScore) : "-";
             times.text = any ? Hud.Times(entry.Multiplier) : "-";
             paid.text = any ? Hud.Format(entry.FinalScore) : "-";

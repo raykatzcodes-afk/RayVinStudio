@@ -77,6 +77,7 @@ namespace GravityDebt.Run
                 BestTrick = new TrickEntry
                 {
                     Name = trick.Name ?? "",
+                    Shown = trick.Shown ?? "",
                     BaseScore = Math.Max(0, trick.BaseScore),
                     FinalScore = Math.Max(0, trick.FinalScore),
                     Cleanliness = float.IsNaN(trick.Cleanliness) ? 0f : Mathf.Clamp01(trick.Cleanliness),

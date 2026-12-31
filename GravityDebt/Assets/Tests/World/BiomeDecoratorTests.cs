@@ -117,9 +117,9 @@ namespace GravityDebt.World.Tests
         [Test]
         public void LowQualityDrawsLess()
         {
-            var plan = LayoutPlanner.Plan(3, 8, BoardTier.Rocketboard);
             foreach (var biome in BiomeCatalog.All)
             {
+                var plan = LayoutPlanner.Plan(3, 8, BoardTier.Rocketboard, biome.Style);     // the courses it really gets
                 var low = BiomeDresser.Dress(biome, plan, 3, 0);
                 var high = BiomeDresser.Dress(biome, plan, 3, 2);
                 Assert.Less(low.Triangles, high.Triangles, biome.Name);

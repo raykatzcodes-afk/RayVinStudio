@@ -65,7 +65,8 @@ namespace GravityDebt.World
             for (int d = 1; d <= depth; d++)
             {
                 var choices = all.FindAll(b => b.MinDepth <= d && b.MaxDepth >= d && !used.Contains(b) && (last == null || b.Style != last.Style));
-                last = choices[rng.Next(choices.Count)];
+                // Every run sets out from the same town.
+                last = d == 1 ? Find(StarterTownMap.BiomeId) : choices[rng.Next(choices.Count)];
                 used.Add(last);
             }
             return last;

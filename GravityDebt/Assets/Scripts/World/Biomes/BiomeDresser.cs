@@ -60,6 +60,7 @@ namespace GravityDebt.World
 
             // Props stand on the land that Surroundings draws; only sky biomes keep floating plots.
             if (land == null) land = new Land(plan, Kits.Of(biome).Form, Kits.Of(biome).Ponds, seed);
+            if (biome.Id == StarterTownMap.BiomeId) DressLandmarks(scene, plan, land, rng);
             DressSkyline(scene, biome, plan, rng, quality, land);
 
             var props = new List<PropRecipe>();
@@ -85,6 +86,39 @@ namespace GravityDebt.World
             }
             scene.Near.RemoveAll(b => b.IsEmpty);
             return scene;
+        }
+
+        /// <summary>Stands the starter town's named places beside the track, in order, before anything else takes the room.</summary>
+        static void DressLandmarks(BiomeScenery scene, DistrictPlan plan, Land land, System.Random rng)
+        {
+            var builder = new PropBuilder(rng) { Movers = scene.Movers, MoverLimit = 2 };
+            foreach (var landmark in StarterTownMap.Landmarks)
+            {
+                var recipe = PropRecipes.Find(landmark.Recipe);
+                if (recipe == null) continue;
+                bool afloat = Wades(recipe.Name);
+                float reach = recipe.Radius * landmark.Size;
+                int middle = Mathf.RoundToInt(landmark.Along * (plan.Modules.Count - 1));
+                // The nearest good spot: this stretch first, then its neighbours, then the other side of the track.
+                for (int step = 0, found = 0; step < 10 && found == 0; step++)
+                {
+                    int index = middle + (step / 2 % 3 == 0 ? 0 : step / 2 % 3 == 1 ? 1 : -1), side = step < 6 ? landmark.Side : -landmark.Side;
+                    if (index < 0 || index >= plan.Modules.Count) continue;
+                    RouteModule m = plan.Modules[index];
+                    float z = m.Length * (step % 2 == 0 ? 0.4f : 0.75f);
+                    for (float extra = 0.5f; extra < 14f && found == 0; extra += 2.5f)
+                    {
+                        var at = m.ToDistrict(new Vector3(side * (m.ReachAt(z) + Margin + reach + extra), 0f, z));
+                        bool wet = land.IsWet(at.x, at.z);
+                        if (Room(plan, at.x, at.z) < reach || wet && !afloat || !land.Claim(at.x, at.z, reach)) continue;
+                        float y = wet ? land.WaterAt(at.x, at.z) - 0.25f : land.HeightAt(at.x, at.z) - 0.1f;
+                        builder.At(at.x, y, at.z, m.Yaw + m.HeadingAt(z) + (side < 0 ? 90f : -90f), landmark.Size, () => recipe.Draw(builder));
+                        scene.Used.Add(landmark.Name);
+                        found = 1;
+                    }
+                }
+            }
+            if (!builder.IsEmpty) scene.Near.Add(builder);
         }
 
         static void DressModule(BiomeScenery scene, PropBuilder k, DistrictPlan plan, RouteModule m, List<Disc> plots,

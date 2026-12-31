@@ -128,7 +128,7 @@ namespace GravityDebt.Run
             int points = Combo.Land(trick, ScoreMultiplier * (1f + percent / 100f));
             Log.AddTrick(new TrickEntry
             {
-                Name = trick.Name ?? "", BaseScore = Mathf.Max(0, trick.BaseScore), FinalScore = points,
+                Name = trick.Name ?? "", Shown = trick.Shown == trick.Name ? "" : trick.Shown ?? "", BaseScore = Mathf.Max(0, trick.BaseScore), FinalScore = points,
                 Multiplier = Combo.Multiplier, Cleanliness = float.IsNaN(trick.Cleanliness) ? 0f : Mathf.Clamp01(trick.Cleanliness)
             });
             AddPoints(points);

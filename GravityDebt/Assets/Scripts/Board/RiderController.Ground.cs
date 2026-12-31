@@ -201,7 +201,7 @@ namespace GravityDebt.Board
             manualBalance = manualTime = 0f;
             manualSeed = Random.value * 10f;
             combo.BeginManual(manual > 0);
-            GameEvents.RaiseTrickStarted(manual > 0 ? "Nose Manual" : "Manual");
+            RaiseTrickStarted(manual > 0 ? "Nose Manual" : "Manual");
         }
 
         /// <summary>All wheels down: everything since the last flat roll is paid out as one trick.</summary>
@@ -216,7 +216,7 @@ namespace GravityDebt.Board
             lineCleanliness = 1f;
             if (score <= 0) return;
             if (stats.Has(Ability.TrickFuel)) fuel = Mathf.Min(1f, fuel + Mathf.Clamp(score / 800f, 0.1f, 0.6f));
-            GameEvents.RaiseTrickLanded(new TrickResult(name, score, clean));
+            GameEvents.RaiseTrickLanded(new TrickResult(name, score, clean, RideNames.Show(name, stats.Class)));
         }
 
         bool LaunchesOffCrest(GroundHit ground, Vector3 flow, float speed)

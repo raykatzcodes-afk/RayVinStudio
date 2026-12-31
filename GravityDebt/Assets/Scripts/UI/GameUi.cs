@@ -22,6 +22,8 @@ namespace GravityDebt.UI
         /// <summary>True while the shop is open, so the camera can frame the board. It shows right of the middle.</summary>
         public event Action<bool> ShopOpened;
 
+        public event Action<RiderClass> RiderClassSelected;
+
         /// <summary>Supplies the seed for each new run. Random when null.</summary>
         public Func<int> SeedProvider { get; set; }
 
@@ -43,6 +45,8 @@ namespace GravityDebt.UI
         UiScreen pageOpener;
         Selectable pageButton;
         Text menuCoins;
+        Button classButton;
+        RiderClass riderClass = RiderClass.Skater;
         int shownMenuCoins = -1;
         readonly RectTransform[] titleLetters = new RectTransform[TitleTop.Length];
 
@@ -116,6 +120,7 @@ namespace GravityDebt.UI
             PauseRequested = null;
             GoalMet = null;
             ShopOpened = null;
+            RiderClassSelected = null;
         }
 
         void Update()
@@ -391,6 +396,8 @@ namespace GravityDebt.UI
 
             float y = -424f;
             menu.First = AddMenuButton(menu, topLeft, ref y, "START RUN", _ => StartRun());
+            classButton = AddMenuButton(menu, topLeft, ref y, "RIDER: SKATER", _ => CycleRiderClass());
+            classButton.name = "RiderClass";
             if (shop != null)
             {
                 Button shopButton = AddMenuButton(menu, topLeft, ref y, "BOARD SHOP", b => OpenPage(shopPage, b));
@@ -412,6 +419,22 @@ namespace GravityDebt.UI
             UiFactory.Place((RectTransform)button.transform, anchor, new Vector2(anchor.x > 0f ? 0f : MenuX, y), new Vector2(ButtonWidth, 66));
             y -= 78f;
             return button;
+        }
+
+        public void SetRiderClass(RiderClass value)
+        {
+            riderClass = value;
+            if (classButton == null) return;
+            string name = value == RiderClass.BMX ? "BMX" : value == RiderClass.Moonboard ? "MOONBOARD" : "SKATER";
+            Text label = classButton.GetComponentInChildren<Text>();
+            if (label != null) label.text = "RIDER: " + name;
+        }
+
+        void CycleRiderClass()
+        {
+            riderClass = RiderClasses.Next(riderClass);
+            SetRiderClass(riderClass);
+            RiderClassSelected?.Invoke(riderClass);
         }
 
         void FloatTitle()

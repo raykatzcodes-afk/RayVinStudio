@@ -65,7 +65,7 @@ namespace GravityDebt.Board
         float candidateAge;
         float bailTimer;
 
-        bool Hovering => stats.Tier >= BoardTier.Hoverboard;
+        bool Hovering => stats.Class == RiderClass.Moonboard || stats.Tier >= BoardTier.Hoverboard;
         float RideHeight => Hovering ? Mathf.Max(0.1f, stats[StatId.HoverHeight]) : 0f;
         Vector3 Gravity => Physics.gravity * Tuning.GravityScale;
         Vector3 Up => rotation * Vector3.up;
@@ -121,9 +121,28 @@ namespace GravityDebt.Board
             if (newStats == null) return;
             bool tierUp = newStats.Tier > stats.Tier;
             stats = newStats.Copy();
+            bool bmx = stats.Class == RiderClass.BMX;
+            bool moonboard = stats.Class == RiderClass.Moonboard;
+            if (bmx)
+            {
+                stats[StatId.TopSpeed] = Mathf.Min(45f, stats[StatId.TopSpeed] * 1.04f);
+                stats[StatId.PopSpeed] = Mathf.Min(14f, stats[StatId.PopSpeed] * 1.12f);
+                stats[StatId.AirControl] = Mathf.Min(15f, stats[StatId.AirControl] * 1.12f);
+                stats[StatId.SpinSpeed] = Mathf.Min(900f, stats[StatId.SpinSpeed] * 1.08f);
+                stats[StatId.BailTolerance] = Mathf.Min(80f, stats[StatId.BailTolerance] + 4f);
+            }
+            if (moonboard)
+            {
+                stats[StatId.TopSpeed] = Mathf.Min(45f, stats[StatId.TopSpeed] * 1.08f);
+                stats[StatId.TurnRate] = Mathf.Min(320f, stats[StatId.TurnRate] * 1.1f);
+                stats[StatId.AirControl] = Mathf.Min(15f, stats[StatId.AirControl] * 1.16f);
+                stats[StatId.SpinSpeed] = Mathf.Min(900f, stats[StatId.SpinSpeed] * 1.12f);
+                stats[StatId.HoverHeight] = Mathf.Max(0.72f, stats[StatId.HoverHeight]);
+            }
             if (tierUp) fuel = 1f;
             if (state == RiderState.Gliding && stats.Tier < BoardTier.Glider) state = RiderState.Airborne;
             visual.ApplyTier(stats.Tier);
+            visual.SetRiderClass(stats.Class);
         }
 
         public void Respawn(Vector3 position, Quaternion spawnRotation)
@@ -371,5 +390,7 @@ namespace GravityDebt.Board
                 Facing = facing
             });
         }
+
+        void RaiseTrickStarted(string name) => GameEvents.RaiseTrickStarted(RideNames.Show(name, stats.Class));
     }
 }

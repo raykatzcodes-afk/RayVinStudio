@@ -35,6 +35,7 @@ namespace GravityDebt.Core
     public sealed class BoardStats
     {
         public BoardTier Tier = BoardTier.Skateboard;
+        public RiderClass Class = RiderClass.Skater;
         public Ability Abilities;
         public bool Has(Ability a) => (Abilities & a) == a;
         readonly float[] values = new float[Enum.GetValues(typeof(StatId)).Length];
@@ -68,7 +69,7 @@ namespace GravityDebt.Core
 
         public BoardStats Copy()
         {
-            var c = new BoardStats { Tier = Tier, Abilities = Abilities };
+            var c = new BoardStats { Tier = Tier, Class = Class, Abilities = Abilities };
             Array.Copy(values, c.values, values.Length);
             return c;
         }

@@ -229,7 +229,7 @@ namespace GravityDebt.UI
             popup.Rect.anchoredPosition = new Vector2(0, PopupY);
             popup.Age = 0f;
             popup.Rect.localEulerAngles = new Vector3(0, 0, landed++ % 2 == 0 ? 1.2f : -1.2f);
-            popup.Title.text = result.Name ?? "";
+            popup.Title.text = result.Shown ?? "";
             Grade(result.Cleanliness, out string grade, out Color color);
             popup.Detail.text = grade;
             popup.Detail.color = color;

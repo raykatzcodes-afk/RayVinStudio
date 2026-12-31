@@ -13,6 +13,8 @@ namespace GravityDebt.Board
 
         const float StrokeTime = 0.7f;      // BoardTuning.PushPeriod
 
+        bool PushesWithAFoot => kind == RideKind.Street && rider == RiderClass.Skater;     // the Moonboard floats out of reach of the ground
+
         static float Bump(float t) => t <= 0f || t >= 1f ? 0f : Mathf.Sin(t * Mathf.PI);
 
         void PoseBoard(float mirror, bool air, float dt)
@@ -328,7 +330,7 @@ namespace GravityDebt.Board
         void Push(ref FigurePose p, FeetJob feet, float face)
         {
             float t = pose.PushCycle;
-            if (kind != RideKind.Street)
+            if (!PushesWithAFoot)
             {
                 // No loose foot on snow or sand: throw the weight forward and hop the board along.
                 float a = t * Mathf.PI * 2f, hop = Mathf.Max(0f, Mathf.Sin(a)), swing = Mathf.Cos(a);

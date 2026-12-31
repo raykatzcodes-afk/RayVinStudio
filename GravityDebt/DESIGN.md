@@ -32,6 +32,12 @@ upper floors have come loose; tricks pay the debt down, and upgrades take your b
   board into a snowboard and sand into a sandboard. No names, creatures or art from other games.
 - **Hazards:** enemies to dodge, near misses pay, boosters to ride through. `Hazards` references only Core and fills the Spots in LevelInfo.
 - **Shop:** banked coins buy permanent upgrades and board looks from the main menu.
+- **Starter world:** Bellwater Commons is the guaranteed first district, with a north road gate, college green, market, mill,
+  common, and river steps placed along the first ride. The rest of the route opens into the existing biome world. See
+  `STARTER_TOWN_MAP.md` for its top-down area overlay and landmark order.
+- **Rider classes:** the menu cycles between Skater, BMX and Moonboard. All share the controls, physics and rider figure; `BoardModel.Rides`
+  builds the bike and the Moonboard, and `BoardVisual.Bike` poses the rider on the bike. A flip whips the bike's frame and a shove-it spins
+  its bars. `TrickResult.Name` is always the skate name, which scoring and challenges read; `Shown` is the class's own name for the screen.
 
 ## Art direction (replaces "Look" above)
 Chunky, hand-made low-poly fantasy in our own designs, in the spirit of early-2000s 3D games in general.

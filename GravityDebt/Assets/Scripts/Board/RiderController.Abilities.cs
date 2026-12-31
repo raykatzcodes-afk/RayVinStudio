@@ -103,7 +103,7 @@ namespace GravityDebt.Board
             vertAir = false;
             PredictLanding(out _);      // there is time for more flips now
             visual.Pop(false);
-            GameEvents.RaiseTrickStarted("Double Pop");
+            RaiseTrickStarted("Double Pop");
         }
 
         void TryDash()
@@ -117,7 +117,7 @@ namespace GravityDebt.Board
             velocity += direction * Tuning.DashSpeed;
             velocity.y = Mathf.Max(velocity.y, 1.2f);
             visual.Dash();
-            GameEvents.RaiseTrickStarted("Air Dash");
+            RaiseTrickStarted("Air Dash");
         }
 
         void Slam(float impact)
@@ -147,7 +147,7 @@ namespace GravityDebt.Board
             body.linearVelocity = velocity;
             heldGrab = GrabType.None;
             combo.AddMove("Wall Ride", 180);
-            GameEvents.RaiseTrickStarted("Wall Ride");
+            RaiseTrickStarted("Wall Ride");
             return true;
         }
 
@@ -182,7 +182,7 @@ namespace GravityDebt.Board
             popped = true;
             visual.Pop(flick.Nollie);
             if (flick.Flip != FlipType.None) flip.Start(flick.Flip, false);
-            GameEvents.RaiseTrickStarted(TrickNamer.PopName(flick.Flip, flick.Nollie));
+            RaiseTrickStarted(TrickNamer.PopName(flick.Flip, flick.Nollie));
         }
 
         void EndWallRide(float push)

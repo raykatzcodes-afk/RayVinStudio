@@ -5,13 +5,13 @@ using UnityEngine;
 namespace GravityDebt.Board
 {
     /// <summary>The board itself: deck shape and paint from the style, running gear from the surface and the tier.</summary>
-    internal sealed class BoardModel
+    internal sealed partial class BoardModel
     {
         const float TruckSpot = 0.27f, WheelRadius = 0.054f, FrontSpot = 0.25f, RearSpot = -0.28f;
 
         readonly LookKit kit;
         readonly Transform parent;
-        readonly Material dark, metal, brass, canvas, glow, fire, wheel, core, trim, deck;
+        readonly Material dark, metal, brass, canvas, glow, fire, wheel, core, trim, deck, bikePaint;
         readonly List<Transform> wheels = new List<Transform>();
         readonly List<Transform> wings = new List<Transform>();
         readonly List<Transform> flames = new List<Transform>();
@@ -26,12 +26,12 @@ namespace GravityDebt.Board
 
         /// <summary>Top of the deck above the ground.</summary>
         public float DeckTop { get; private set; }
-        public float HalfLength => DeckShape.HalfLength(kind);
-        public float HalfWidth => DeckShape.HalfWidth(kind);
+        public float HalfLength => IsBike ? 0.46f : rider == RiderClass.Moonboard ? MoonLength : DeckShape.HalfLength(kind);
+        public float HalfWidth => rider == RiderClass.Moonboard ? MoonWidth : DeckShape.HalfWidth(kind);
         /// <summary>How much higher the deck is at a place along it than in the middle.</summary>
-        public float Rise(float z) => DeckShape.Curl(kind, style.Shape, Mathf.Clamp(z / HalfLength, -1f, 1f));
+        public float Rise(float z) => IsBike ? 0f : rider == RiderClass.Moonboard ? MoonCurl(z) : DeckShape.Curl(kind, style.Shape, Mathf.Clamp(z / HalfLength, -1f, 1f));
         /// <summary>Feet are bound to the board, so they turn together.</summary>
-        public bool Strapped => kind == RideKind.Snow;
+        public bool Strapped => kind == RideKind.Snow && rider == RiderClass.Skater;
         public Color TrailColor => style.Trail;
 
         public BoardModel(LookKit kit, Transform parent)
@@ -48,6 +48,7 @@ namespace GravityDebt.Board
             wheel = kit.Faceted(style.Wheels);
             trim = kit.Faceted(style.Accent);
             deck = kit.Lit(Color.white, null);
+            bikePaint = kit.Faceted(style.Deck);
             Rebuild();
         }
 
@@ -94,6 +95,14 @@ namespace GravityDebt.Board
             parts = kit.Empty("Parts", parent);
             reversible = kit.Empty("Deck", parts);
             Turned = reversed;
+
+            if (rider != RiderClass.Skater)
+            {
+                if (IsBike) BuildBike(); else BuildMoonboard();
+                if (tier >= BoardTier.Rocketboard) BuildThrusters(IsBike ? 0.5f : 0.11f);
+                if (tier >= BoardTier.Glider) BuildWings(IsBike ? 0.5f : 0.11f);
+                return;
+            }
 
             bool hover = tier >= BoardTier.Hoverboard;
             bool onWheels = kind == RideKind.Street && !hover;
@@ -249,7 +258,7 @@ namespace GravityDebt.Board
 
         public void Animate(float speed, bool gliding, bool boosting, float dt)
         {
-            wheelAngle = Mathf.Repeat(wheelAngle + speed * dt / WheelRadius * Mathf.Rad2Deg * (reversed ? -1f : 1f), 360f);
+            wheelAngle = Mathf.Repeat(wheelAngle + speed * dt / (IsBike ? TyreRadius : WheelRadius) * Mathf.Rad2Deg * (reversed ? -1f : 1f), 360f);
             Quaternion roll = Quaternion.Euler(wheelAngle, 0f, 0f);
             for (int i = 0; i < wheels.Count; i++) wheels[i].localRotation = roll;
 

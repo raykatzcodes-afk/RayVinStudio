@@ -221,7 +221,7 @@ namespace GravityDebt.UI
                 stripes[i].SetActive(entry != null);
                 if (entry == null) continue;
                 cells[i, 0].text = Hud.Format(first + i + 1);
-                cells[i, 1].text = entry.Name ?? "";
+                cells[i, 1].text = entry.Title;
                 cells[i, 2].text = TrickLine.Landing(entry);
                 cells[i, 2].color = entry.Cleanliness >= TrickLine.CleanLanding ? UiFactory.Mint : UiFactory.Ember;
                 cells[i, 3].text = Hud.Format(entry.BaseScore);
@@ -306,7 +306,7 @@ namespace GravityDebt.UI
             int paid = TrickLine.Exists(best) ? best.FinalScore : 0;
             if (paid == trickPaid) return;
             trickPaid = paid;
-            trick.text = paid > 0 ? best.Name : "";
+            trick.text = paid > 0 ? best.Title : "";
             trickScore.text = paid > 0 ? "base " + Hud.Format(best.BaseScore) + "    " + Hud.Times(best.Multiplier) + "    paid " + Hud.Format(paid) : "";
         }
 
