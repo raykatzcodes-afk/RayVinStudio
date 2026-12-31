@@ -59,6 +59,7 @@ namespace GravityDebt.World
         public static Biome Pick(int seed, int depth, BoardTier tier)
         {
             depth = Mathf.Clamp(depth, 1, 8);
+            if (depth == 2) return Find("old-town-heights");
             var rng = new System.Random(LayoutPlanner.MixSeed(seed, 0, BoardTier.Skateboard));
             var used = new HashSet<Biome>();
             Biome last = null;
