@@ -43,3 +43,10 @@ Chunky, hand-made low-poly fantasy in our own designs, in the spirit of early-20
 - **Camera:** optional wide skate-video lens feel (wide field of view, close and low).
 - **Ours only:** no characters, armour sets, creatures, buildings, places, logos, fonts or names from RuneScape, RuneSkate or any
   other game or video. The skater is our own: a gravity debtor in a patched long coat, scarf, big boots and goggles.
+
+## Records, challenges and board identities
+- Bests are saved across runs. Base score and combo-adjusted score are always shown apart.
+- Each district has two or three short challenges that name a behaviour (a new trick family, a grind into an air trick, a clean streak).
+- Deck shapes ride differently, with a strength and a cost: they are choices, not upgrades. Colours and patterns stay cosmetic.
+- The end screen lists the best line trick by trick.
+- Later: racing a ghost of your last run.

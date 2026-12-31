@@ -82,6 +82,13 @@ namespace GravityDebt.Core
         int ComboChain { get; }
         float ComboMultiplier { get; }
         float ComboTimeLeft { get; }
+        /// <summary>Length of a full combo timer right now, for drawing it as a bar.</summary>
+        float ComboTimeMax { get; }
+        PlayerRecords Records { get; }
+        /// <summary>The run so far; final once the phase is GameOver or Victory.</summary>
+        RunRecap Recap { get; }
+        /// <summary>Two or three goals for this district.</summary>
+        IReadOnlyList<Challenge> Challenges { get; }
         void StartRun(int seed);
         void ChooseUpgrade(int index);
         void ReturnToMenu();
