@@ -33,6 +33,9 @@ namespace GravityDebt.World.Tests
                 {
                     if (module.Strips.Count < 3) continue;
                     branches++;
+                    float street = module.HeightAt(module.Length * 0.5f);
+                    Assert.Greater(module.Strips[1].ProfileAt(module.Length * 0.5f), street + 2.8f, $"seed {seed}: roof height");
+                    Assert.Less(module.Strips[2].ProfileAt(module.Length * 0.5f), street - 2.2f, $"seed {seed}: canal depth");
                     for (int i = 1; i < module.Strips.Count; i++)
                     {
                         Strip route = module.Strips[i];

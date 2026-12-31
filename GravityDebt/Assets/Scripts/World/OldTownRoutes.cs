@@ -7,7 +7,7 @@ namespace GravityDebt.World
     public static class OldTownRoutes
     {
         // These are fractions of the lane width and the block length: every transition scales with its module.
-        const float RouteHalf = 4.4f, Side = 0.9f, Height = 0.58f;
+        const float RouteHalf = 4.4f, Side = 0.9f, Height = 3.2f;
         const float FadeIn = 0.22f, PlateauEnd = 0.72f;
 
         public static float RoofGap(float fullPopTime, float speed, float safety = 0.68f) =>
