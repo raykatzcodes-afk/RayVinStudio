@@ -10,12 +10,7 @@ namespace GravityDebt.Board
     [DefaultExecutionOrder(100)]
     public sealed class ChaseCamera : MonoBehaviour
     {
-        public float SpeedWidening = 16f;   // extra field of view at FastSpeed
-        public float FastSpeed = 22f;
-        public float TurnTime = 0.16f;
-        public float AirTurnTime = 0.45f;   // a jump keeps the view it took off with
-        public float FollowTime = 0.09f;
-        public float Trail = 0.035f;        // seconds of travel the filmer lags behind
+        public float SpeedWidening = 16f;   // extra field of view at RideLook.FastSpeed
         public float SideStep = 0.24f;      // metres off the line at the default distance
         public float TiltPerTurn = 0.07f;   // degrees of roll per degree a second of turning
         public float MaxTilt = 9f;
@@ -24,6 +19,11 @@ namespace GravityDebt.Board
         public float SnapDistance = 12f;    // a jump longer than this is a teleport
 
         float view = 62f;
+        const float HopRoom = 0.5f;         // metres a jump may rise in the picture before the view goes up with it
+
+        static readonly RideLook plain = new RideLook();
+        RideLook Look => rider is RiderController r ? r.Base.Look : plain;
+
         IRider rider;
         Camera lens;
         Vector3 focus, focusVelocity, heading = Vector3.forward, headingVelocity, look;
@@ -72,7 +72,7 @@ namespace GravityDebt.Board
             RiderState state = rider.State;
             bool boosting = rider is RiderController r && r.IsBoosting;
             if (state == RiderState.Grounded && (lastState == RiderState.Airborne || lastState == RiderState.Gliding))
-                kickVelocity.x += Mathf.Clamp(fallSpeed * 0.22f, 0f, 3f);
+                kickVelocity.x += Mathf.Clamp(fallSpeed * Look.LandingKick, 0f, 3f);
             if (state == RiderState.Bailed && lastState != RiderState.Bailed) kickVelocity.x += 2.5f;
             if (boosting && !wasBoosting) kickVelocity.y += 70f;
             wasBoosting = boosting;
@@ -141,8 +141,17 @@ namespace GravityDebt.Board
 
             Vector3 velocity = rider.Velocity;
             // Aiming ahead of the rider cancels the lag of the smoothing, except for the bit we want.
-            Vector3 lead = velocity * Mathf.Max(0f, FollowTime - Trail);
-            focus = Vector3.SmoothDamp(focus, target + lead, ref focusVelocity, FollowTime, Mathf.Infinity, dt);
+            RideLook feel = Look;
+            Vector3 lead = velocity * Mathf.Max(0f, feel.FollowTime - feel.Trail);
+            float level = focus.y, rising = focusVelocity.y;
+            focus = Vector3.SmoothDamp(focus, target + lead, ref focusVelocity, feel.FollowTime, Mathf.Infinity, dt);
+            if (InAir && feel.HopTime > 0f)
+            {
+                // Hold the view level so a jump is seen to leave the ground. Big air still takes it along.
+                focus.y = Mathf.SmoothDamp(level, target.y, ref rising, feel.HopTime, Mathf.Infinity, dt);
+                focus.y = Mathf.Clamp(focus.y, target.y - HopRoom, target.y + HopRoom);
+                focusVelocity.y = rising;
+            }
             Vector3 oldHeading = heading;
 
             // Going straight up a wall there is no sideways travel, so keep the last heading.
@@ -152,7 +161,7 @@ namespace GravityDebt.Board
                 Vector3 goal = flat.normalized;
                 // Exactly opposite would smooth through zero; turn a little to one side first.
                 if (Vector3.Dot(goal, heading) < -0.95f) goal = Vector3.Cross(Vector3.up, heading);
-                heading = Vector3.SmoothDamp(heading, goal, ref headingVelocity, InAir ? AirTurnTime : TurnTime, Mathf.Infinity, dt);
+                heading = Vector3.SmoothDamp(heading, goal, ref headingVelocity, InAir ? feel.AirTurnTime : feel.TurnTime, Mathf.Infinity, dt);
                 heading.y = 0f;
                 heading = heading.sqrMagnitude > 1e-4f ? heading.normalized : goal;
             }
@@ -166,7 +175,7 @@ namespace GravityDebt.Board
             Vector3 ahead = velocity;
             if (InAir) ahead.y = Mathf.Sign(ahead.y) * Mathf.Max(0f, Mathf.Abs(ahead.y) - 6f);
             look = Vector3.Lerp(look, Vector3.ClampMagnitude(ahead * LookAhead, 3f), blend);
-            float speed = Mathf.Clamp01(velocity.magnitude / FastSpeed);
+            float speed = Mathf.Clamp01(velocity.magnitude / feel.FastSpeed);
             view = Mathf.Lerp(view, Mathf.Lerp(baseView, fastView, speed * speed), blend);
             UpdateKick(dt);
             lens.fieldOfView = Mathf.Clamp(view + kick.y, 30f, 115f);
@@ -180,7 +189,7 @@ namespace GravityDebt.Board
         // A wider lens moves in, so the rider stays large at speed.
         float Closer => Mathf.Lerp(1f, Mathf.Tan(baseView * 0.5f * Mathf.Deg2Rad) / Mathf.Tan(Mathf.Max(baseView, view) * 0.5f * Mathf.Deg2Rad), 0.75f);
 
-        Vector3 ArmVector() => -heading * (distance * Closer) + Vector3.Cross(Vector3.up, heading) * aside + Vector3.up * (height - 0.95f)
+        Vector3 ArmVector() => -heading * (distance * Look.Closer * Closer) + Vector3.Cross(Vector3.up, heading) * aside + Vector3.up * (height - 0.95f)
             - Vector3.up * Mathf.Clamp(look.y * 0.35f, -0.9f, 0.35f);
 
         float FreeArm()

@@ -13,7 +13,7 @@ namespace GravityDebt.Board
         const float Fastest = 0.16f, FastestDouble = 0.26f;
         const float Snap = 1.5f;                    // above 1 the board turns quickest at the start
 
-        float raw, delay;
+        float raw, delay, pace = 1f;
 
         public FlipType Type { get; private set; }
         public bool Late { get; private set; }
@@ -45,8 +45,10 @@ namespace GravityDebt.Board
             raw = delay = 0f;
         }
 
-        public void Start(FlipType type, bool late, float startDelay = StartDelay)
+        /// <param name="time">Times the flip's natural time: below 1 is quicker.</param>
+        public void Start(FlipType type, bool late, float startDelay = StartDelay, float time = 1f)
         {
+            pace = 1f / time;
             Type = type;
             Late = late;
             raw = 0f;
@@ -79,7 +81,7 @@ namespace GravityDebt.Board
             float left = timeToLand - CatchTime;
             if (delay > 0f && left > Shortest(Type) + delay) { delay -= dt; return false; }
             delay = 0f;
-            float natural = 1f / TrickNamer.FlipDuration(Type);
+            float natural = pace / TrickNamer.FlipDuration(Type);
             float needed = (1f - raw) / Mathf.Max(left, dt);
             raw += Mathf.Min(Mathf.Max(natural, needed), Mathf.Min(natural * rush, Mathf.Max(natural, 1f / Shortest(Type)))) * dt;
             return raw >= 0.9999f;
@@ -92,8 +94,16 @@ namespace GravityDebt.Board
         public static float Speed(float popStat, float strength, BoardTuning tuning)
             => popStat * tuning.PopScale * Mathf.Lerp(tuning.MinPop, 1f, Mathf.Clamp01(strength));
 
-        /// <summary>Seconds in the air over flat ground.</summary>
+        /// <summary>0..1: how quick the flick was, less what it missed its direction by.</summary>
+        public static float Strength(Flick flick, BoardTuning tuning)
+            => Mathf.Clamp01(flick.Strength * (1f - tuning.FlickAccuracy * (1f - flick.Accuracy)));
+
+        /// <summary>Highest point over flat ground, metres.</summary>
+        public static float Height(float speed, float gravity, BoardTuning tuning)
+            => speed * tuning.PopTime * 0.5f + speed * speed / (2f * gravity);
+
+        /// <summary>Seconds in the air over flat ground, from the flick to the wheels touching.</summary>
         public static float AirTime(float speed, float gravity, BoardTuning tuning)
-            => speed / gravity + speed / (gravity * Mathf.Sqrt(tuning.FallGravity));
+            => tuning.PopTime + speed / gravity + Mathf.Sqrt(2f * Height(speed, gravity, tuning) / (gravity * tuning.FallGravity));
     }
 }

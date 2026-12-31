@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GravityDebt.Core;
 using UnityEngine;
 
@@ -13,7 +14,15 @@ namespace GravityDebt.Board
         const int RiderLayer = 2;   // built-in "Ignore Raycast", so our own probes and the camera skip us
         const int WaterLayer = 4;   // built-in "Water"
 
-        public BoardTuning Tuning = new BoardTuning();
+        BoardTuning Tuning => basis.Tuning;
+
+        /// <summary>The numbers everything else is a modifier of.</summary>
+        public BasePhysics Base => basis;
+        /// <summary>What the base has become with every modifier that is on now.</summary>
+        public RideNumbers Ride => ride;
+        /// <summary>The last popped jump that came back down on its wheels.</summary>
+        public JumpReport LastJump { get; private set; }
+        public IReadOnlyList<RideModifier> Modifiers => modifiers.Active;
 
         /// <summary>Falling below this counts as a bail. Set from LevelInfo.KillHeight for every level.</summary>
         public float KillHeight { get; set; } = -1000f;
@@ -40,11 +49,13 @@ namespace GravityDebt.Board
         RiderInput input;
         BoardVisual visual;
         PhysicsMaterial slippery;
-        BoardStats stats = BoardStats.Default();
+        BoardStats stats = BoardStats.Default();    // from the run: tier, class, abilities and upgraded numbers
+        BasePhysics basis = BasePhysics.Real();
+        readonly RideModifiers modifiers = new RideModifiers();
+        RideNumbers ride = new RideNumbers(BoardStats.Default());
         readonly TrickCombo combo = new TrickCombo();
 
         RideKind kind = RideKind.Street;
-        SurfaceFeel feel = SurfaceFeel.For(RideKind.Street);
         RideHelp help = RideHelp.For(LandingHelp.Relaxed);
         RiderState state = RiderState.Airborne;
         RiderCommand command;
@@ -53,6 +64,8 @@ namespace GravityDebt.Board
         int epoch;              // rises on every placement, so a step interrupted by Respawn writes nothing back
         int facing = 1;         // -1 when rolling tail first
         float crouch, crouchSpeed;
+        float turnLean;         // degrees off upright that would balance the turn, right is positive
+        float steering;         // how far the rider has leaned into the stick, -1..1
         float fuel = 1f, sinceBoost;
         bool boosting;
 
@@ -66,8 +79,8 @@ namespace GravityDebt.Board
         float bailTimer;
 
         bool Hovering => stats.Class == RiderClass.Moonboard || stats.Tier >= BoardTier.Hoverboard;
-        float RideHeight => Hovering ? Mathf.Max(0.1f, stats[StatId.HoverHeight]) : 0f;
-        Vector3 Gravity => Physics.gravity * Tuning.GravityScale;
+        float RideHeight => Hovering ? Mathf.Max(0.1f, ride[StatId.HoverHeight]) : 0f;
+        Vector3 Gravity => Physics.gravity * (Tuning.GravityScale * ride.Gravity);
         Vector3 Up => rotation * Vector3.up;
         Vector3 Nose => rotation * Vector3.forward;
 
@@ -108,6 +121,7 @@ namespace GravityDebt.Board
             look.transform.SetParent(transform, false);
             visual = look.AddComponent<BoardVisual>();
             visual.ApplyTier(stats.Tier);
+            SetBase(basis);
 
             safePosition = transform.position;
             safeRotation = Upright(transform.rotation);
@@ -116,29 +130,42 @@ namespace GravityDebt.Board
 
         void OnDestroy() { if (slippery != null) Destroy(slippery); }
 
+        /// <summary>Rides on another set of base numbers from the next step on. Modifiers stay.</summary>
+        public void SetBase(BasePhysics value)
+        {
+            basis = value;
+            Time.fixedDeltaTime = 1f / value.StepRate;
+            RidePace.Cruise = value.Cruise;
+            visual.Use(value);
+            Refresh();
+        }
+
+        /// <summary>Puts a modifier on, in place of one with the same name.</summary>
+        public void AddModifier(RideModifier modifier) { modifiers.Set(modifier); ride = modifiers.Resolve(basis); }
+        public void RemoveModifier(string name) { if (modifiers.Remove(name)) ride = modifiers.Resolve(basis); }
+
+        /// <summary>Call after changing base numbers, or anything the rider's own modifiers come from.</summary>
+        public void Refresh()
+        {
+            Swap("upgrades", RideModifiers.Upgrades(stats));
+            Swap("rider class", RideModifiers.Class(stats.Class));
+            Swap("hover", Hovering ? RideModifiers.Hover() : null);
+            Swap("surface", RideModifiers.Surface(kind, Hovering));
+            ride = modifiers.Resolve(basis);
+        }
+
+        void Swap(string name, RideModifier modifier)
+        {
+            modifiers.Remove(name);
+            if (modifier != null) modifiers.Set(modifier);
+        }
+
         public void ApplyStats(BoardStats newStats)
         {
             if (newStats == null) return;
             bool tierUp = newStats.Tier > stats.Tier;
             stats = newStats.Copy();
-            bool bmx = stats.Class == RiderClass.BMX;
-            bool moonboard = stats.Class == RiderClass.Moonboard;
-            if (bmx)
-            {
-                stats[StatId.TopSpeed] = Mathf.Min(45f, stats[StatId.TopSpeed] * 1.04f);
-                stats[StatId.PopSpeed] = Mathf.Min(14f, stats[StatId.PopSpeed] * 1.12f);
-                stats[StatId.AirControl] = Mathf.Min(15f, stats[StatId.AirControl] * 1.12f);
-                stats[StatId.SpinSpeed] = Mathf.Min(900f, stats[StatId.SpinSpeed] * 1.08f);
-                stats[StatId.BailTolerance] = Mathf.Min(80f, stats[StatId.BailTolerance] + 4f);
-            }
-            if (moonboard)
-            {
-                stats[StatId.TopSpeed] = Mathf.Min(45f, stats[StatId.TopSpeed] * 1.08f);
-                stats[StatId.TurnRate] = Mathf.Min(320f, stats[StatId.TurnRate] * 1.1f);
-                stats[StatId.AirControl] = Mathf.Min(15f, stats[StatId.AirControl] * 1.16f);
-                stats[StatId.SpinSpeed] = Mathf.Min(900f, stats[StatId.SpinSpeed] * 1.12f);
-                stats[StatId.HoverHeight] = Mathf.Max(0.72f, stats[StatId.HoverHeight]);
-            }
+            Refresh();
             if (tierUp) fuel = 1f;
             if (state == RiderState.Gliding && stats.Tier < BoardTier.Glider) state = RiderState.Airborne;
             visual.ApplyTier(stats.Tier);
@@ -185,7 +212,7 @@ namespace GravityDebt.Board
             state = RiderState.Airborne;    // settles onto the ground in the next step
             command = default;
             facing = 1;
-            crouch = crouchSpeed = 0f;
+            crouch = crouchSpeed = steering = turnLean = 0f;
             boosting = false;
             sinceBoost = 0f;
             touching = false;
@@ -233,6 +260,7 @@ namespace GravityDebt.Board
             crouch = Mathf.MoveTowards(crouch, crouchGoal, Tuning.CrouchRate * dt);
             crouchSpeed = (crouch - oldCrouch) / dt;
             StepFuel(dt);
+            steering = Tuning.LeanTime > 0f ? Mathf.Lerp(steering, command.Steer, 1f - Mathf.Exp(-dt / Tuning.LeanTime)) : command.Steer;
 
             if (state == RiderState.Grounded) StepGround(dt);
             else if (state == RiderState.Grinding) StepGrind(dt);
@@ -253,7 +281,7 @@ namespace GravityDebt.Board
             boosting = canBoost;
             if (boosting)
             {
-                fuel = Mathf.Max(0f, fuel - dt / Mathf.Max(0.1f, stats[StatId.BoostCapacity]));
+                fuel = Mathf.Max(0f, fuel - dt / Mathf.Max(0.1f, ride[StatId.BoostCapacity]));
                 sinceBoost = 0f;
                 return;
             }
@@ -267,10 +295,10 @@ namespace GravityDebt.Board
         void ApplyBoost(Vector3 direction, float dt)
         {
             if (!boosting) return;
-            float limit = Mathf.Max(1f, stats[StatId.TopSpeed] * Tuning.BoostTopSpeed);
+            float limit = Mathf.Max(1f, ride[StatId.TopSpeed] * Tuning.BoostTopSpeed);
             float along = Vector3.Dot(velocity, direction);
             float room = Mathf.Clamp01((limit - along) / (0.25f * limit));
-            velocity += direction * (stats[StatId.BoostThrust] * room * dt);
+            velocity += direction * (ride[StatId.BoostThrust] * room * dt);
         }
 
         // ---- Bailing -------------------------------------------------------------------------------------------------
@@ -367,7 +395,8 @@ namespace GravityDebt.Board
             visual.SetPose(new BoardPose
             {
                 Speed = velocity.magnitude * facing,
-                Steer = command.Steer * facing,
+                Steer = (state == RiderState.Grounded ? steering : command.Steer) * facing,
+                TurnLean = (state == RiderState.Grounded ? turnLean : 0f) * facing,
                 Crouch = crouch,
                 Flip = flip.Type,
                 FlipProgress = flip.Progress,
@@ -389,6 +418,13 @@ namespace GravityDebt.Board
                 VerticalSpeed = velocity.y,
                 Facing = facing
             });
+        }
+
+        void LateUpdate()
+        {
+            if (!awaitingPicture) return;
+            awaitingPicture = false;
+            thisJump.InputDelay = Time.realtimeSinceStartup - input.FlickAt;
         }
 
         void RaiseTrickStarted(string name) => GameEvents.RaiseTrickStarted(RideNames.Show(name, stats.Class));

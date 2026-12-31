@@ -58,7 +58,7 @@ namespace GravityDebt.Board
 
         FigurePose BikePose(float mirror, bool air)
         {
-            float rush = Mathf.Clamp01(Mathf.Abs(pose.Speed) / 14f), t = pose.Flipping ? pose.FlipProgress : 0f;
+            float rush = Mathf.Clamp01(Mathf.Abs(pose.Speed) / (1.08f * RidePace.Cruise)), t = pose.Flipping ? pose.FlipProgress : 0f;
             bool still = !air && Mathf.Abs(pose.Speed) < 0.5f && pose.Crouch < 0.05f && squash < 0.05f, pedals = pose.PushCycle >= 0f;
             float crouch = still ? 0.12f + 0.02f * Mathf.Sin(idle * 2.1f) : 0.3f + 0.2f * rush;
             if (air) crouch = pose.VerticalSpeed > 0.5f ? 0.75f : 0.5f;

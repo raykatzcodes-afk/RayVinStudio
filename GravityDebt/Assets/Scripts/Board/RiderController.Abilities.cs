@@ -86,7 +86,7 @@ namespace GravityDebt.Board
         public void SetRideKind(RideKind newKind)
         {
             kind = newKind;
-            feel = SurfaceFeel.For(newKind);
+            Refresh();
             visual.SetRideKind(newKind);
         }
 
@@ -98,7 +98,7 @@ namespace GravityDebt.Board
         {
             if (doublePopUsed || !stats.Has(Ability.DoublePop) || airTime < 0.12f) return;
             doublePopUsed = true;
-            velocity.y = Mathf.Max(velocity.y, 0f) + PopMath.Speed(stats[StatId.PopSpeed], 1f, Tuning) * Tuning.DoublePopShare;
+            velocity.y = Mathf.Max(velocity.y, 0f) + PopMath.Speed(ride[StatId.PopSpeed], 1f, Tuning) * Tuning.DoublePopShare;
             popped = true;
             vertAir = false;
             PredictLanding(out _);      // there is time for more flips now
@@ -178,10 +178,10 @@ namespace GravityDebt.Board
         void JumpOffWall(Flick flick)
         {
             EndWallRide(4f);
-            velocity.y = Mathf.Max(velocity.y, 0f) + PopMath.Speed(stats[StatId.PopSpeed], flick.Strength, Tuning);
+            velocity.y = Mathf.Max(velocity.y, 0f) + PopMath.Speed(ride[StatId.PopSpeed], PopMath.Strength(flick, Tuning), Tuning);
             popped = true;
             visual.Pop(flick.Nollie);
-            if (flick.Flip != FlipType.None) flip.Start(flick.Flip, false);
+            if (flick.Flip != FlipType.None) flip.Start(flick.Flip, false, FlipClock.StartDelay, Tuning.FlipTime);
             RaiseTrickStarted(TrickNamer.PopName(flick.Flip, flick.Nollie));
         }
 

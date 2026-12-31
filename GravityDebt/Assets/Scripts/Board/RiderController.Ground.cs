@@ -16,6 +16,7 @@ namespace GravityDebt.Board
         }
 
         Vector3 groundNormal = Vector3.up;
+        Vector3 leadNormal = Vector3.up;    // under the wheels in front, on the last step they touched
         float curvature;        // 1/m, positive in a hollow such as a quarter pipe
         float pushPhase;
         bool pushing, pushLeftFoot, sliding;
@@ -30,7 +31,7 @@ namespace GravityDebt.Board
 
         void ResetGround()
         {
-            groundNormal = Vector3.up;
+            groundNormal = leadNormal = Vector3.up;
             curvature = 0f;
             pushPhase = 0f;
             pushing = sliding = manualBlocked = false;
@@ -118,9 +119,11 @@ namespace GravityDebt.Board
 
             if (LaunchesOffCrest(ground, flow, speed) || (n.y < -0.05f && speed < Tuning.InvertedMinSpeed))
             {
+                if (Tuning.LipByFrontWheels && leadNormal.y < groundNormal.y) groundNormal = leadNormal;
                 LeaveGround();
                 return;
             }
+            if ((facing > 0 ? ground.FrontCount : ground.RearCount) > 0) leadNormal = facing > 0 ? ground.FrontNormal : ground.RearNormal;
 
             float bend = speed > 1f ? -Vector3.Dot(flow / speed, n - groundNormal) / (speed * dt) : 0f;
             curvature = Mathf.Lerp(curvature, Mathf.Clamp(bend, -2f, 2f), 1f - Mathf.Exp(-8f * dt));
@@ -230,11 +233,13 @@ namespace GravityDebt.Board
         Vector3 Carve(Vector3 flow, Vector3 n, float dt)
         {
             float speed = flow.magnitude;
-            float grip = stats[StatId.Grip] * (Hovering ? Tuning.HoverGrip : feel.Grip);
-            if (settleTime > 0f) grip *= 0.25f;
-            float fast = Mathf.Clamp01(speed / Mathf.Max(1f, stats[StatId.TopSpeed]));
-            float yaw = command.Steer * GameSettings.SteerSensitivity * stats[StatId.TurnRate]
-                * Mathf.Lerp(1f, Tuning.HighSpeedTurn, fast) * (manual != 0 ? 0.6f : 1f) * dt;
+            float grip = ride[StatId.Grip];
+            if (settleTime > 0f) grip *= Tuning.LandingGrip;
+            float fast = Mathf.Clamp01(speed / Mathf.Max(1f, ride[StatId.TopSpeed]));
+            float rate = ride[StatId.TurnRate] * Mathf.Lerp(1f, Tuning.HighSpeedTurn, fast);
+            // Nobody leans further than they can stand: the faster, the wider the turn.
+            if (Tuning.TurnG > 0f) rate = Mathf.Min(rate, Tuning.TurnG * TurnShare / Mathf.Max(speed, 0.5f) * Mathf.Rad2Deg);
+            float yaw = steering * GameSettings.SteerSensitivity * rate * (manual != 0 ? 0.6f : 1f) * dt;
             rotation = Quaternion.AngleAxis(yaw, n) * rotation;
 
             // Velocity turns with the board as far as the wheels can hold, so a carve costs almost nothing.
@@ -242,18 +247,22 @@ namespace GravityDebt.Board
             float hold = grip * Tuning.GripToLateralG;
             float follow = demand > hold ? hold / demand : 1f;
             flow = Quaternion.AngleAxis(yaw * follow, n) * flow;
-            flow *= 1f - Tuning.CarveLoss * (Hovering ? 1f : feel.CarveLoss) * Mathf.Abs(yaw) * Mathf.Deg2Rad;
+            turnLean = Mathf.Atan(speed * yaw * follow * Mathf.Deg2Rad / dt / Gravity.magnitude) * Mathf.Rad2Deg;
+            flow *= 1f - Tuning.CarveLoss * ride.CarveLoss * Mathf.Abs(yaw) * Mathf.Deg2Rad;
 
             Vector3 nose = Vector3.ProjectOnPlane(Nose, n).normalized;
             Vector3 forward = nose * Vector3.Dot(flow, nose);
             return forward + (flow - forward) * Mathf.Exp(-grip * dt);
         }
 
+        /// <summary>Turn upgrades and riders tighten fast turns as much as slow ones.</summary>
+        float TurnShare => ride[StatId.TurnRate] / basis.Stats[StatId.TurnRate];
+
         Vector3 Slide(Vector3 flow, Vector3 n, float dt)
         {
             Vector3 travel = Vector3.ProjectOnPlane(Nose * facing, n).normalized;
             float angle = Vector3.SignedAngle(flow, travel, n);
-            float yaw = command.Steer * stats[StatId.TurnRate] * 1.6f * dt;
+            float yaw = command.Steer * ride[StatId.TurnRate] * 1.6f * dt;
             if (Mathf.Abs(angle) > Tuning.SlideMaxAngle && Mathf.Sign(angle) == Mathf.Sign(yaw)) yaw = 0f;
             rotation = Quaternion.AngleAxis(yaw, n) * rotation;
             flow = Quaternion.AngleAxis(yaw * 0.3f, n) * flow;
@@ -261,14 +270,14 @@ namespace GravityDebt.Board
             Vector3 nose = Vector3.ProjectOnPlane(Nose, n).normalized;
             Vector3 forward = nose * Vector3.Dot(flow, nose);
             flow = forward + (flow - forward) * Mathf.Exp(-Tuning.SlideGrip * dt);
-            return Vector3.MoveTowards(flow, Vector3.zero, feel.SlideFriction * dt);
+            return Vector3.MoveTowards(flow, Vector3.zero, Tuning.SlideFriction * ride.SlideFriction * dt);
         }
 
         /// <summary>Pushing, pumping, braking and drag.</summary>
         Vector3 Drive(Vector3 flow, Vector3 n, float dt)
         {
             float speed = flow.magnitude;
-            float top = Mathf.Max(1f, stats[StatId.TopSpeed]);
+            float top = Mathf.Max(1f, ride[StatId.TopSpeed]);
             Vector3 travel = Vector3.ProjectOnPlane(Nose * facing, n).normalized;
 
             // A tap still gives a whole kick: a stroke that has begun finishes its driving half.
@@ -280,7 +289,8 @@ namespace GravityDebt.Board
             {
                 // Strokes, not an engine: half of each cycle drives, half swings the leg back.
                 if (pushPhase < 0.5f)
-                    flow += travel * (stats[StatId.PushAcceleration] * (Hovering ? 1f : feel.Push) * Mathf.Clamp01((top - speed) / (0.25f * top)) * dt);
+                    flow += travel * (ride[StatId.PushAcceleration] * Mathf.Clamp01((top - speed) / (Tuning.PushFade * top))
+                        * (1f + Tuning.PushSnap * (1f - 4f * pushPhase)) * dt);
                 pushPhase = Mathf.Repeat(pushPhase + dt / Tuning.PushPeriod, 1f);
             }
             else pushPhase = 0f;
@@ -294,8 +304,8 @@ namespace GravityDebt.Board
             }
 
             if (command.Brake && !sliding && manual == 0)
-                flow = Vector3.MoveTowards(flow, Vector3.zero, Tuning.BrakeDeceleration * (Hovering ? 1f : feel.Brake) * dt);
-            float drag = Tuning.AirDrag * speed * speed + (Hovering ? 0f : feel.RollingDrag);
+                flow = Vector3.MoveTowards(flow, Vector3.zero, Tuning.BrakeDeceleration * ride.Brake * dt);
+            float drag = Tuning.AirDrag * speed * speed + Tuning.RollingDrag * ride.Rolling;
             return Vector3.MoveTowards(flow, Vector3.zero, drag * dt);
         }
     }

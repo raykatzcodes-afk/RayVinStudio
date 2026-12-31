@@ -52,9 +52,13 @@ namespace GravityDebt.Board
 
         InputAction stick, keys, flickStick, arrows, popKey, crouchKey, nollieKey, scoopKey;
         Hold pushRight, pushLeft, brake, grabLeft, grabRight, boost, glide, reset;
+        float lastFed;
         bool listening = true, hasFlick, hasRefinement;
         Flick flick;
         FlipType refinement;
+
+        /// <summary>When the stick made the latest flick, on the Time.realtimeSinceStartup clock.</summary>
+        public float FlickAt { get; private set; }
 
         /// <summary>In the air a flick needs no load. Set by the rider after every step.</summary>
         public bool Airborne { get; set; }
@@ -70,6 +74,9 @@ namespace GravityDebt.Board
         {
             stick = Vector("Steer", "<Gamepad>/leftStick");
             flickStick = Vector("Flick", "<Gamepad>/rightStick");
+            // Every report of the stick counts, not only the last one before a frame: a flick can be over in two frames.
+            flickStick.performed += OnFlickStick;
+            flickStick.canceled += OnFlickStick;
             keys = Composite("SteerKeys", "w", "s", "a", "d");
             arrows = Composite("FlickKeys", "upArrow", "downArrow", "leftArrow", "rightArrow");
             popKey = Button("Pop", "<Keyboard>/space");
@@ -86,34 +93,53 @@ namespace GravityDebt.Board
             reset = HoldButton("Reset", "<Gamepad>/buttonNorth", "<Keyboard>/r");
         }
 
-        void OnEnable() { foreach (InputAction a in actions) a.Enable(); }
+        void OnEnable()
+        {
+            foreach (InputAction a in actions) a.Enable();
+            EarlyInput.Read += Sample;
+        }
 
         void OnDisable()
         {
+            EarlyInput.Read -= Sample;
             foreach (InputAction a in actions) a.Disable();
             Clear();
         }
 
         void OnDestroy() { foreach (InputAction a in actions) a.Dispose(); }
 
-        void Update()
+        void OnFlickStick(InputAction.CallbackContext context)
+        {
+            if (!listening || Time.timeScale <= 0f) return;
+            FeedStick(context.ReadValue<Vector2>(), (float)context.time);
+        }
+
+        void FeedStick(Vector2 value, float at)
+        {
+            recognizer.Sensitivity = GameSettings.FlickSensitivity;
+            recognizer.Goofy = GameSettings.Goofy;
+            lastFed = at;
+            if (recognizer.Feed(value, at, Airborne, out Flick made)) Store(made);
+        }
+
+        /// <summary>Runs right after the devices are read, before the frame's physics steps.</summary>
+        void Sample()
         {
             if (!listening) return;
             if (Time.timeScale <= 0f) { Clear(); return; }
 
             foreach (Hold h in holds) h.Sample();
 
-            float now = Time.unscaledTime;
-            recognizer.Sensitivity = GameSettings.FlickSensitivity;
-            recognizer.Goofy = GameSettings.Goofy;
-            if (recognizer.Feed(flickStick.ReadValue<Vector2>(), now, Airborne, out Flick made)) Store(made);
+            float now = Time.realtimeSinceStartup;      // the clock that device reports are stamped with
+            FeedStick(flickStick.ReadValue<Vector2>(), now);
 
             Vector2 arrow = arrows.ReadValue<Vector2>();
             int x = arrow.x > 0.3f ? 1 : arrow.x < -0.3f ? -1 : 0, y = arrow.y > 0.3f ? 1 : arrow.y < -0.3f ? -1 : 0;
             if (GameSettings.Goofy) x = -x;
             // A tap of Space between two frames still counts as a pop.
+            lastFed = now;
             bool space = popKey.IsPressed() || popKey.WasPressedThisFrame();
-            if (keyFlicks.Feed(x, y, space, nollieKey.IsPressed(), scoopKey.IsPressed(), Airborne, now, out made)) Store(made);
+            if (keyFlicks.Feed(x, y, space, nollieKey.IsPressed(), scoopKey.IsPressed(), Airborne, now, out Flick made)) Store(made);
         }
 
         void Store(Flick value)
@@ -121,10 +147,11 @@ namespace GravityDebt.Board
             if (!value.Refines)
             {
                 flick = value;
+                FlickAt = lastFed;
                 hasFlick = true;
                 hasRefinement = false;
             }
-            else if (hasFlick) flick = new Flick(flick.Strength, value.Flip, flick.Nollie);    // not acted on yet
+            else if (hasFlick) flick = new Flick(flick.Strength, value.Flip, flick.Nollie, false, flick.Accuracy);    // not acted on yet
             else
             {
                 refinement = value.Flip;

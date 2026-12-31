@@ -69,3 +69,10 @@ Chunky, hand-made low-poly fantasy in our own designs, in the spirit of early-20
 - Landing help defaults to Standard. Landing sideways, holding a grab into the ground, starting a flip too late to catch or losing balance bails. Relaxed forgives most of it.
 - Grinds round off the corners of a rail and carry on over joints. The board keeps the side it started on, and leaving a slide turns it back the way it came.
 - An ollie reaches the same height above the slope at any speed: the extra falling gravity starts only once the board drops faster than the slope it left.
+
+## The base ride
+- `BasePhysics.Real()` ("Base") is what everything builds on: 0.38 m and 0.58 s ollies, a fall of 10.5 m/s2, pushing to 5.5 m/s, 120 physics
+  steps a second. `BasePhysics.Arcade()` keeps the v5 numbers.
+- Upgrades, surfaces, vehicles and worlds never edit the base. They add a `RideModifier` on top of it.
+- `BasePhysicsTests` and `FeelMeasureTests` fail when the base drifts. Change the base and those ranges together, on purpose.
+- Build with `-playtest` for a development build that opens in the test park. F1 is the tuning panel, F2 switches park and game.
