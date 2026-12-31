@@ -52,6 +52,18 @@ namespace GravityDebt.Board
                 float along = Vector3.Dot(off, way);
                 Points[i] += way * (Mathf.Sqrt(along * along + depth) - along);
             }
+            // The cloth between two points must clear the limb as well.
+            for (int i = 1; i < Points.Length; i++)
+            {
+                Vector3 centre = (Points[i - 1] + Points[i]) * 0.5f;
+                Vector3 off = centre - a - axis * Mathf.Clamp01(Vector3.Dot(centre - a, axis) / size);
+                float depth = radius * radius - off.sqrMagnitude;
+                if (depth <= 0f) continue;
+                float along = Vector3.Dot(off, way);
+                Vector3 push = way * (Mathf.Sqrt(along * along + depth) - along);
+                Points[i] += i == 1 ? push * 2f : push;
+                if (i > 1) Points[i - 1] += push;
+            }
         }
 
         /// <summary>Share is how far through the frame this step ends, so a fast rider's anchor moves smoothly.</summary>
@@ -105,6 +117,12 @@ namespace GravityDebt.Board
         public void Settle(float step, Vector3 travel)
         {
             for (int i = 1; i < Points.Length; i++) speed[i] = Vector3.ClampMagnitude((Points[i] - before[i]) / step + travel, 40f);
+        }
+
+        public void Shift(Vector3 by)
+        {
+            anchor += by;
+            for (int i = 0; i < Points.Length; i++) Points[i] += by;
         }
 
         public void EndFrame(Vector3 goal) => anchor = goal;

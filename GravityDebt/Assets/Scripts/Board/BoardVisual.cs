@@ -47,9 +47,13 @@ namespace GravityDebt.Board
         bool nolliePop;
         Quaternion boardLean = Quaternion.identity;
         FigurePose shown, motion;   // springs: where the body is and how fast each part moves
-        bool hasShown;
+        bool hasShown, fallsFromRide;
+        FigurePose fallFrom;        // the pose the fall started in
+        Vector3 fallBoardAt;
+        Quaternion fallBoardTurn;
         FeetJob job;
-        Vector3 slipFront, slipRear;                    // what is left of a foot's glide from its last job
+        Vector3 slipFront, slipRear;                    // how far a foot was from its new place when it changed job
+        float slipAge;
         Quaternion twistFront = Quaternion.identity, twistRear = Quaternion.identity;
         Vector3 grabFront, grabRear;
 
@@ -133,7 +137,14 @@ namespace GravityDebt.Board
 
         public void BeginTumble()
         {
-            if (!tumbling) tumbleTime = 0f;
+            if (!tumbling)
+            {
+                tumbleTime = 0f;
+                fallFrom = shown;
+                fallBoardAt = boardPivot.localPosition;
+                fallBoardTurn = boardPivot.localRotation;
+                fallsFromRide = hasShown;
+            }
             tumbling = true;
         }
 
@@ -195,6 +206,13 @@ namespace GravityDebt.Board
             boardPivot.localRotation = Quaternion.Euler(0f, 230f * gone, 0f) * Quaternion.Euler(0f, 0f, 540f * (1f - (1f - boardRoll) * (1f - boardRoll)));
             boardPivot.localPosition = new Vector3(1.15f * gone, 0.75f * hop + board.DeckTop * boardRoll, (-0.5f * gone) * face);
 
+            float into = fallsFromRide ? Mathf.SmoothStep(0f, 1f, t / 0.16f) : 1f;
+            if (into < 1f)
+            {
+                boardPivot.localPosition = Vector3.Lerp(fallBoardAt, boardPivot.localPosition, into);
+                boardPivot.localRotation = Quaternion.Slerp(fallBoardTurn, boardPivot.localRotation, into);
+            }
+
             const float fall = 0.58f;
             float drop = Mathf.Clamp01(t / fall), after = Mathf.Max(0f, t - fall);
             float bounce = after > 0f && after < 0.3f ? Mathf.Sin(after / 0.3f * Mathf.PI) * 0.17f : 0f;
@@ -220,7 +238,18 @@ namespace GravityDebt.Board
             p.TurnFront = Quaternion.Euler(40f * face * late, -90f * face - 25f, 0f);
             p.TurnRear = Quaternion.Euler(30f * face * late, -90f * face + 30f, 0f);
             Quaternion turn = Quaternion.Euler(spin * face, 0f, 0f) * Quaternion.Euler(0f, 0f, 14f * w2 * (1f - drop));
-            figure.Apply(p, GameSettings.Goofy, new Vector3(-0.1f * gone, height, 0.25f * gone * face), turn, dt);
+            var at = new Vector3(-0.1f * gone, height, 0.25f * gone * face);
+            if (into < 1f)
+            {
+                // Falls out of whatever the rider was doing, turning about the hips from the first frame.
+                Quaternion lean = Quaternion.Euler(0f, 0f, leanNow);
+                float mirror = MirrorNow;
+                at = Vector3.Lerp(lean * new Vector3(fallFrom.HipBack * mirror, fallFrom.HipHeight, fallFrom.HipShift), at, into);
+                if (before <= 0f) figure.MoveOrigin(at);
+                turn = Quaternion.Slerp(lean, turn, into);
+                p = FigurePose.Lerp(fallFrom.FromHips(), p, into);
+            }
+            figure.Apply(p, GameSettings.Goofy, at, turn, dt);
             hasShown = false;
         }
 
@@ -253,16 +282,15 @@ namespace GravityDebt.Board
             if (newJob != job)
             {
                 job = newJob;
+                slipAge = 0f;
                 slipFront = shown.FootFront - p.FootFront;
                 slipRear = shown.FootRear - p.FootRear;
                 twistFront = shown.TurnFront * Quaternion.Inverse(p.TurnFront);
                 twistRear = shown.TurnRear * Quaternion.Inverse(p.TurnRear);
             }
-            float glide = Mathf.Exp(-(job == FeetJob.Flicking ? 26f : 15f) * dt);
-            slipFront *= glide;
-            slipRear *= glide;
-            twistFront = Quaternion.Slerp(Quaternion.identity, twistFront, glide);
-            twistRear = Quaternion.Slerp(Quaternion.identity, twistRear, glide);
+            // Eases away from the old place as well as into the new one.
+            slipAge += dt;
+            float haste = (job == FeetJob.Flicking ? 42f : 24f) * slipAge, glide = (1f + haste) * Mathf.Exp(-haste);
 
             float quick = air || squash > 0.1f ? 5.2f : 3.6f;
             for (float left = Mathf.Min(dt, 0.12f); left > 0f; left -= 0.01f)
@@ -281,10 +309,10 @@ namespace GravityDebt.Board
                 Spring(ref shown.HandFront, ref motion.HandFront, p.HandFront, 3.1f, 0.62f, step);
                 Spring(ref shown.HandRear, ref motion.HandRear, p.HandRear, 2.8f, 0.62f, step);
             }
-            shown.FootFront = p.FootFront + slipFront;
-            shown.FootRear = p.FootRear + slipRear;
-            shown.TurnFront = twistFront * p.TurnFront;
-            shown.TurnRear = twistRear * p.TurnRear;
+            shown.FootFront = p.FootFront + slipFront * glide;
+            shown.FootRear = p.FootRear + slipRear * glide;
+            shown.TurnFront = Quaternion.Slerp(Quaternion.identity, twistFront, glide) * p.TurnFront;
+            shown.TurnRear = Quaternion.Slerp(Quaternion.identity, twistRear, glide) * p.TurnRear;
 
             bool frontGrab = pose.Grab == GrabType.Melon || pose.Grab == GrabType.Mute || pose.Grab == GrabType.Nose;
             gripFront = Mathf.MoveTowards(gripFront, frontGrab ? 1f : 0f, dt * 7f);

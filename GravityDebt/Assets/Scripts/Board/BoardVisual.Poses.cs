@@ -11,12 +11,14 @@ namespace GravityDebt.Board
     {
         float spotFront = FrontSpot, spotRear = RearSpot;      // where the boots stand along the deck
 
+        const float StrokeTime = 0.7f;      // BoardTuning.PushPeriod
+
         static float Bump(float t) => t <= 0f || t >= 1f ? 0f : Mathf.Sin(t * Mathf.PI);
 
         void PoseBoard(float mirror, bool air, float dt)
         {
             // The tail (or nose) cracks down, then the sliding foot drags the deck level.
-            float snap = air ? Bump(Mathf.Pow(Mathf.Clamp01(sincePop / 0.3f), 0.55f)) : 0f;
+            float snap = air ? Bump(Mathf.Pow(Mathf.Clamp01(sincePop / 0.3f), 0.75f)) : 0f;
             float pitch = (nolliePop ? 38f : -38f) * snap;
             float roll = -steer * (air ? 3f : 14f), lift = 0f, low = 0f;
             if (air && !pose.Flipping) pitch += Mathf.Clamp(-pose.VerticalSpeed * 2.2f, -10f, 9f) * Mathf.Clamp01(sincePop * 3f - 0.6f);
@@ -291,7 +293,11 @@ namespace GravityDebt.Board
         /// <summary>One boot flicks off the edge, both clear the spinning deck, then stamp it down at the end of the flip.</summary>
         void Flick(ref FigurePose p, float deck)
         {
-            float t = pose.FlipProgress, clear = Mathf.Pow(Bump(t), 0.65f), flick = Bump(t / 0.55f), scoop = Bump(t / 0.5f);
+            float t = pose.FlipProgress, up = Bump(t), flick = Bump(t / 0.55f), scoop = Bump(t / 0.5f);
+            // Every path starts and ends at rest: up fast, a long hang, and a soft stamp.
+            float clear = 1f - (1f - up * up) * (1f - up * up);
+            flick *= flick;
+            scoop *= scoop;
             Vector3 total = TrickNamer.FlipRotation(pose.Flip);
             float edge = Mathf.Abs(total.x) > 1f ? -Mathf.Sign(total.x) : 0f, sweep = Mathf.Abs(total.y) > 1f ? Mathf.Sign(total.y) : 0f;
             float tuck = 0.27f * clear;
@@ -338,27 +344,29 @@ namespace GravityDebt.Board
             bool front = feet == FeetJob.PushFront;
             float beside = (front ? -0.27f : 0.27f) * face;     // hips face forward, so each leg has its own side of the board
             float reach, high, tip;
-            if (t < 0.5f)
+            // The boot stays on the ground only as long as the ground takes to pass under one stride, so it does not skate.
+            float contact = Mathf.Clamp(0.88f / Mathf.Max(0.1f, Mathf.Abs(pose.Speed) * StrokeTime), 0.17f, 0.5f);
+            if (t < contact)
             {
                 // Plant ahead, drive back, roll off the toes.
-                float u = t * 2f;
+                float u = t / contact;
                 reach = Mathf.Lerp(0.36f, -0.52f, u);
                 high = 0.07f * Mathf.Clamp01(u * 4f - 3f);
                 tip = Mathf.Lerp(10f, -46f, Mathf.Clamp01(u * 1.6f - 0.6f));
             }
             else
             {
-                float u = t * 2f - 1f;
+                float u = (t - contact) / (1f - contact);
                 reach = Mathf.Lerp(-0.52f, 0.36f, Mathf.SmoothStep(0f, 1f, u));
                 high = 0.07f * (1f - u) + 0.2f * Bump(u);
                 tip = Mathf.Lerp(-46f, 10f, u);
             }
-            float drive = Bump(t * 2f), swingArms = Mathf.Cos(t * Mathf.PI * 2f);
+            float drive = Bump(t / contact), swingArms = Mathf.Cos(t * Mathf.PI * 2f);
             var step = new Vector3(beside, 0.005f + high, reach * face);
             Quaternion on = BoardTurn(MirrorNow), stand = on * Toes(66f * face), stepTurn = Toes(84f * face, tip);
             if (front) { p.FootFront = step; p.TurnFront = stepTurn; p.FootRear.z = Mathf.Lerp(p.FootRear.z, -0.02f, 0.75f); p.TurnRear = stand; }
             else { p.FootRear = step; p.TurnRear = stepTurn; p.FootFront.z = Mathf.Lerp(p.FootFront.z, 0.12f, 0.75f); p.TurnFront = stand; }
-            p.HipHeight = board.DeckTop + 0.63f - 0.05f * drive + 0.04f * Bump(t * 2f - 1f);
+            p.HipHeight = board.DeckTop + 0.63f - 0.05f * drive + 0.04f * Bump((t - contact) / (1f - contact));
             p.HipBack = beside * 0.32f;
             p.HipShift = (front ? -0.02f : 0.05f) * face;
             p.HipTwist = 74f * face;

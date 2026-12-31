@@ -16,6 +16,27 @@ namespace GravityDebt.Board
         public Vector3 FootFront, FootRear, HandFront, HandRear;
         public Quaternion TurnFront, TurnRear;      // boots; toes point along +x at rest
         public bool Loose;                          // falling: feet need not reach their places
+
+        /// <summary>The same pose measured from the hips.</summary>
+        public FigurePose FromHips()
+        {
+            FigurePose p = this;
+            var hip = new Vector3(HipBack, HipHeight, HipShift);
+            p.FootFront -= hip; p.FootRear -= hip; p.HandFront -= hip; p.HandRear -= hip;
+            p.HipBack = p.HipHeight = p.HipShift = 0f;
+            p.Loose = true;
+            return p;
+        }
+
+        public static FigurePose Lerp(in FigurePose a, in FigurePose b, float t) => new FigurePose
+        {
+            HipHeight = Mathf.Lerp(a.HipHeight, b.HipHeight, t), HipShift = Mathf.Lerp(a.HipShift, b.HipShift, t), HipBack = Mathf.Lerp(a.HipBack, b.HipBack, t),
+            HipTwist = Mathf.Lerp(a.HipTwist, b.HipTwist, t), Bend = Mathf.Lerp(a.Bend, b.Bend, t), Twist = Mathf.Lerp(a.Twist, b.Twist, t),
+            Look = Mathf.Lerp(a.Look, b.Look, t), Nod = Mathf.Lerp(a.Nod, b.Nod, t), Tilt = Mathf.Lerp(a.Tilt, b.Tilt, t), Splay = Mathf.Lerp(a.Splay, b.Splay, t),
+            FootFront = Vector3.Lerp(a.FootFront, b.FootFront, t), FootRear = Vector3.Lerp(a.FootRear, b.FootRear, t),
+            HandFront = Vector3.Lerp(a.HandFront, b.HandFront, t), HandRear = Vector3.Lerp(a.HandRear, b.HandRear, t),
+            TurnFront = Quaternion.Slerp(a.TurnFront, b.TurnFront, t), TurnRear = Quaternion.Slerp(a.TurnRear, b.TurnRear, t), Loose = b.Loose
+        };
     }
 
     /// <summary>
@@ -28,14 +49,14 @@ namespace GravityDebt.Board
         const float Thigh = 0.34f, Shin = 0.34f, UpperArm = 0.27f, Forearm = 0.25f, Palm = 0.09f;
         const float LegReach = (Thigh + Shin) * 0.992f;
         const float CoatTop = 0.05f, CoatHem = -0.5f, CoatOpening = 24f;
-        const int CoatStrands = 7, ScarfLinks = 5, StubLinks = 3;
+        const int CoatStrands = 9, ScarfLinks = 5, StubLinks = 3;
 
         static readonly Vector3 Ankle = new Vector3(-0.045f, 0.15f, 0f);        // from the middle of the sole
 
         // Palette rows.
         const int Coat = 0, CoatLight = 1, CoatDeep = 2, Lining = 3, Cream = 4, CreamDeep = 5, Boot = 6, BootDeep = 7, Sole = 8,
             Skin = 9, Blush = 10, Hair = 11, HairLight = 12, Wool = 13, Stripe = 14, Brass = 15, White = 16, Dark = 17, Lens = 18,
-            Glove = 19, PatchA = 20, PatchB = 21, Shirt = 22, Blond = 23, Mitt = 24;
+            Glove = 19, PatchA = 20, PatchB = 21, Shirt = 22, Blond = 23, Mitt = 24, WoolDeep = 25;
 
         static Color Hex(int rgb) => new Color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
 
@@ -43,7 +64,7 @@ namespace GravityDebt.Board
         {
             Hex(0x1FA79B), Hex(0x33C4B0), Hex(0x15807F), Hex(0xD9573F), Hex(0xF0DDAE), Hex(0xD9BD86), Hex(0x8C4427), Hex(0x64301F), Hex(0xF3E6C4),
             Hex(0xF0AE7C), Hex(0xE58C62), Hex(0xA4583C), Hex(0xC8743F), Hex(0xFFB62E), Hex(0x7A3E78), Hex(0xF2B63A), Hex(0xFFFAEE), Hex(0x2B1D27), Hex(0x6FF0F5),
-            Hex(0xA85E2C), Hex(0xF2C14A), Hex(0xE07A5A), Hex(0xFBF0D6), Hex(0xE8A95C), Hex(0x74458C)
+            Hex(0xA85E2C), Hex(0xF2C14A), Hex(0xE07A5A), Hex(0xFBF0D6), Hex(0xE8A95C), Hex(0x74458C), Hex(0xE8931F)
         };
 
         readonly Transform[] bones;
@@ -57,6 +78,8 @@ namespace GravityDebt.Board
         readonly Vector3[] anchors = new Vector3[CoatStrands + 3];      // from the rider, turned to the world
         readonly Vector3[] radials = new Vector3[CoatStrands];
         readonly Vector3[,] coatRest = new Vector3[CoatStrands, 3];     // from each strand's top
+        readonly Vector3[] thighWay = new Vector3[2];                   // flat, seen from the hips
+        readonly float[] tuck = new float[2];                           // 0..1, how far each thigh is raised
         readonly float neighbour;
         readonly Vector3[] legFrom = new Vector3[4], legTo = new Vector3[4];
         ClothStrand Scarf => strands[CoatStrands];
@@ -106,8 +129,8 @@ namespace GravityDebt.Board
             Triangles = m.TriangleCount;
 
             for (int i = 0; i < CoatStrands; i++) strands[i] = new ClothStrand(2, 0.27f, 1.1f, 9f, 0.22f, i * 1.7f);
-            strands[CoatStrands] = new ClothStrand(ScarfLinks, 0.13f, 2.4f, 6f, 0.5f, 0.4f);
-            strands[CoatStrands + 1] = new ClothStrand(StubLinks, 0.11f, 2f, 7f, 0.55f, 2.9f);
+            strands[CoatStrands] = new ClothStrand(ScarfLinks, 0.13f, 1.7f, 8f, 0.26f, 0.4f);
+            strands[CoatStrands + 1] = new ClothStrand(StubLinks, 0.11f, 1.5f, 9f, 0.28f, 2.9f);
             strands[CoatStrands + 2] = new ClothStrand(2, 0.12f, 0.35f, 4f, 0f, 0f);
             neighbour = Mathf.Abs(CoatAngle(1f) - CoatAngle(0f)) * Mathf.Deg2Rad * 0.27f;
         }
@@ -301,7 +324,7 @@ namespace GravityDebt.Board
                 coat[i, 0] = m.Bone(Matrix4x4.TRS(top, rest, Vector3.one));
                 coat[i, 1] = m.Bone(Matrix4x4.TRS(top + along * 0.27f, rest, Vector3.one));
             }
-            const int columns = 12;
+            const int columns = 16;
             float[] rows = { 0f, 0.3f, 0.62f, 0.88f, 1f };
             for (int c = 0; c < columns; c++)
                 for (int r = 1; r < rows.Length; r++)
@@ -312,7 +335,7 @@ namespace GravityDebt.Board
                     m.Ink(Lining);
                     CoatPiece(m, a0, a1, rows[r - 1], rows[r], -0.006f, true);
                 }
-            // Patches and their stitches lie on the cloth and bend with it.
+            // Each patch lies on one flat of the sheet, so no crease cuts through it. Patches and their stitches lie on the cloth and bend with it.
             void Patch(int ink, float a, float wide, float d, float tall)
             {
                 m.Ink(ink);
@@ -321,9 +344,9 @@ namespace GravityDebt.Board
                 for (int k = 0; k < 3; k++)
                     CoatPiece(m, a - 0.008f, a + 0.012f, d + tall * (0.15f + 0.3f * k), d + tall * (0.25f + 0.3f * k), 0.028f, false);
             }
-            Patch(PatchB, 0.53f, 0.075f, 0.36f, 0.24f);
-            Patch(PatchA, 0.31f, 0.07f, 0.5f, 0.24f);
-            Patch(CoatLight, 0.8f, 0.065f, 0.3f, 0.22f);
+            Patch(PatchB, 8.05f / columns, 0.9f / columns, 0.35f, 0.23f);
+            Patch(PatchA, 5.05f / columns, 0.9f / columns, 0.64f, 0.22f);
+            Patch(CoatLight, 12.05f / columns, 0.9f / columns, 0.33f, 0.22f);
         }
 
         void ScarfTails(BodyMesh m)
@@ -334,13 +357,12 @@ namespace GravityDebt.Board
                 for (int i = 0; i < links.Length; i++)
                 {
                     int next = Mathf.Min(i + 1, links.Length - 1);
-                    float y0 = -length * i, y1 = y0 - length, w0 = wide * (1f + 0.07f * i), w1 = wide * (1f + 0.07f * (i + 1));
-                    m.Ink(i == links.Length - 1 ? Stripe : Wool).Tube(4, 45f, At(y1, 0.026f, w1, Mix(links[i], links[next], 0.5f)),
+                    // Narrows all the way down to a point.
+                    float Wide(int k) => wide * (k == links.Length ? 0.12f : Mathf.Lerp(1f, 0.62f, k / (links.Length - 1f)));
+                    float y0 = -length * i, y1 = y0 - length, w0 = Wide(i), w1 = Wide(i + 1);
+                    m.Ink(i % 2 == 1 ? WoolDeep : Wool).Tube(4, 45f, At(y1, 0.026f, w1, Mix(links[i], links[next], 0.5f)),
                         At(y0, 0.026f, w0, Mix(links[Mathf.Max(0, i - 1)], links[i], 0.5f)));
                 }
-                float end = -length * links.Length;
-                m.Ink(Cream);
-                for (int k = -1; k <= 1; k++) m.Block(links[links.Length - 1], new Vector3(0f, end - 0.025f, k * wide * 0.5f), new Vector3(0.022f, 0.06f, 0.028f));
             }
             Tail(scarf, 0.13f, 0.098f);
             Tail(stub, 0.11f, 0.082f);
@@ -469,6 +491,15 @@ namespace GravityDebt.Board
 
         public void ResetCloth() => settled = false;
 
+        /// <summary>The figure's origin is about to jump to another place in the body; the cloth stays where it is.</summary>
+        public void MoveOrigin(Vector3 to)
+        {
+            Vector3 jump = Root.parent.TransformPoint(to) - Root.position;
+            lastRoot += jump;
+            hairHeight += jump.y;
+            for (int i = 0; i < strands.Length; i++) strands[i].Shift(-jump);
+        }
+
         void MoveCloth(Vector3 hip, Quaternion hipTurn, Vector3 chestAt, Quaternion spine, Vector3 neckAt, Quaternion throat, float dt)
         {
             // Everything here is measured from Root, in world directions.
@@ -477,7 +508,7 @@ namespace GravityDebt.Board
             for (int i = 0; i < CoatStrands; i++) anchors[i] = world * (hip + hipTurn * CoatPoint(i / (CoatStrands - 1f), 0f, 0f));
             anchors[CoatStrands] = world * (neckAt + throat * new Vector3(-0.17f, 0.0f, -0.07f));
             anchors[CoatStrands + 1] = world * (neckAt + throat * new Vector3(-0.17f, 0.01f, 0.02f));
-            anchors[CoatStrands + 2] = world * (hip + hipTurn * new Vector3(-0.08f, 0.05f, -0.2f));
+            anchors[CoatStrands + 2] = world * (hip + hipTurn * new Vector3(-0.11f, 0.05f, -0.215f));
 
             Vector3 here = Root.position;
             if (!settled || (here - lastRoot).sqrMagnitude > 25f)
@@ -493,30 +524,53 @@ namespace GravityDebt.Board
             int steps = Mathf.Clamp(Mathf.CeilToInt(dt / 0.0125f), 1, 8);
             float step = dt / steps, time = Time.time;
             Vector3 low = world * (hip + hipTurn * new Vector3(0f, -0.1f, 0f)), high = world * (chestAt + spine * new Vector3(0f, 0.2f, 0f));
-            Vector3 up = world * Vector3.up, behind = world * spine * Vector3.left;
+            Vector3 up = Root.parent.up, floor = Root.parent.position - here + up * 0.2f, behind = world * spine * Vector3.left, spineDown = world * spine * Vector3.down, aside = hipsNow * new Vector3(-0.5f, 0f, -0.866f);
+            for (int i = 0; i < 2; i++)
+            {
+                tuck[i] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.6f, 0f, (legTo[i].y - legFrom[i].y) / Thigh));
+                Vector3 way = Quaternion.Inverse(hipTurn) * (legTo[i] - legFrom[i]);
+                way.y = 0f;
+                thighWay[i] = way.normalized;
+                // A level thigh would stand higher than the coat's waist, so it slims a little under the cloth.
+                float slim = 1f - 0.3f * tuck[i];
+                bones[thigh[i]].localScale = new Vector3(slim, 1f, slim);
+            }
             for (int n = 1; n <= steps; n++)
             {
                 float share = n / (float)steps;
                 for (int i = 0; i < CoatStrands; i++)
-                    for (int k = 1; k <= 2; k++) strands[i].Pull(k, anchors[i] + hipsNow * coatRest[i, k], 24f, step);
+                {
+                    // A raised knee throws its side of the coat open: outward and back, clear of the thigh.
+                    float around = i / (CoatStrands - 1f), ahead = Mathf.Abs(around - 0.5f) * 2f;
+                    int leg = around < 0.5f ? 0 : 1;
+                    float over = Mathf.Max(0f, Vector3.Dot(radials[i], thighWay[leg])), lift = tuck[leg] * Mathf.Max(ahead * ahead, over * over);
+                    for (int k = 1; k <= 2; k++)
+                    {
+                        Vector3 home = coatRest[i, k];
+                        if (lift > 0.01f)
+                            home = Vector3.Slerp(home, new Vector3(-0.55f, -0.45f, around < 0.5f ? 0.7f : -0.7f).normalized * (0.27f * k), 0.85f * lift);
+                        strands[i].Pull(k, anchors[i] + hipsNow * home, Mathf.Lerp(24f, 260f, lift), step);
+                    }
+                }
                 for (int i = 0; i < strands.Length; i++) strands[i].Predict(anchors[i], share, step, time - dt * (1f - share), travel);
                 for (int pass = 0; pass < 2; pass++)
                 {
                     for (int i = 0; i < CoatStrands; i++)
                     {
-                        for (int k = 0; k < 4; k++) strands[i].PushOut(world * legFrom[k], world * legTo[k], k < 2 ? 0.19f : 0.17f, hipsNow * radials[i]);
+                        for (int k = 0; k < 4; k++) strands[i].PushOut(world * legFrom[k], world * legTo[k], k < 2 ? 0.205f : 0.18f, hipsNow * radials[i]);
                         strands[i].StayAhead(anchors[i] - hipsNow * radials[i] * 0.03f, hipsNow * radials[i]);
-                        strands[i].StayAhead(up * 0.2f, up);
+                        strands[i].StayAhead(floor, up);
                     }
                     KeepTogether();
                     for (int i = 0; i < CoatStrands; i++) strands[i].Hold();
                 }
                 Scarf.PushOut(low, high, 0.24f, behind);
                 Stub.PushOut(low, high, 0.24f, behind);
-                Scarf.Hold();
-                Stub.Hold();
-                Debt.PushOut(world * legFrom[0], world * legTo[0], 0.17f);
-                Debt.PushOut(world * legFrom[1], world * legTo[1], 0.17f);
+                KeepLow(Scarf, up, spineDown, behind);
+                KeepLow(Stub, up, spineDown, behind);
+                // Rides on the outside of the coat.
+                Debt.PushOut(world * legFrom[0], world * legTo[0], 0.29f, aside);
+                Debt.PushOut(world * legFrom[1], world * legTo[1], 0.29f, aside);
                 Debt.Hold();
                 for (int i = 0; i < strands.Length; i++) strands[i].Settle(step, travel);
             }
@@ -533,6 +587,20 @@ namespace GravityDebt.Board
             for (int i = 0; i < StubLinks; i++) Hang(stub[i], Stub, i, back, here);
             Hang(chain, Debt, 0, hipsNow * Vector3.right, here);
             Hang(debt, Debt, 1, hipsNow * Vector3.right, here);
+        }
+
+        /// <summary>A scarf end hangs or streams behind the shoulders. It never rises past them or comes round in front of the face.</summary>
+        static void KeepLow(ClothStrand s, Vector3 up, Vector3 spineDown, Vector3 behind)
+        {
+            Vector3 top = s.Points[0];
+            bool upright = Vector3.Dot(spineDown, up) < -0.2f;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                s.Hold();
+                s.StayAhead(top + behind * 0.03f, behind);
+                s.StayAhead(top + spineDown * 0.03f, spineDown);
+                if (upright) s.StayAhead(top - up * 0.03f, -up);
+            }
         }
 
         /// <summary>Neighbouring coat panels are sewn together: they neither cross nor drift apart.</summary>
