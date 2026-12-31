@@ -1,6 +1,6 @@
 # Old Town Heights proof report
 
-The original Old Town Heights work is committed on `codex/old-town-heights`; the realistic physics follow-up is being committed locally with this report.
+The original Old Town Heights work and realistic physics follow-up are committed locally on `codex/old-town-heights` (`43e2ad9`, followed by the handoff/report update).
 
 Changed: Old Town Heights follows Bellwater at depth two. Street gaps now cap at 2.71 m for the 0.58 s / 5.5 m/s base ollie; roof and canal routes use ramps, and the roof gap remains optional. The collector and booster lift were updated for the new base assumptions. The stagecraft and tests select only modules marked with the Old Town branches.
 

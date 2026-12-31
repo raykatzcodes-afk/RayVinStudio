@@ -1,7 +1,7 @@
 # Handoff: Old Town Heights, 2026-12-31
 
 From / to: map agent / integration and playtest worker
-Branch and commit: `codex/old-town-heights`, continuing after `playtest-v5` (`c124542`). Follow-up physics changes are in progress.
+Branch and commit: `codex/old-town-heights`, based on `playtest-v5`; follow-up implementation at `43e2ad9` (documentation update follows).
 
 What changed, in 3 lines:
 - Depth two is Old Town Heights after Bellwater Commons; at least two separate long blocks get roof/canal branches that return to the safe street at each end.
@@ -16,7 +16,7 @@ Files touched:
 
 Proof (tests run, clip or screenshots):
 - `git diff --check` passed.
-- Unity tests have not run for this follow-up. Earlier batch attempts failed to initialize Unity licensing before executing tests. No test result XML or player build exists.
+- Unity tests have not run for this follow-up. Batch attempts failed to initialize Unity licensing before executing tests. No test result XML or player build exists.
 - No ride-through or chase-camera screenshots were captured. The public branch history is scrubbed of diagnostic logs and machine-specific text.
 
 Numbers changed (old -> new): base planning envelope 0.58 s, 0.36 m, 5.5 m/s; current envelope 0.96 s, 1.30 m, 13 m/s. Safe ordinary street gap is `min(0.58×5.5, 0.96×13)×0.85 = 2.71 m`. Optional roof gap is `0.96×13×0.68 = 8.49 m`, capped to 8% of block length. Low ledges cap at 0.27 m. Booster lift accepts gravity with 9.81 m/s² default. No Board/Core values changed.
@@ -27,7 +27,7 @@ Not done or not checked:
 - Screenshots must be captured from the new build after Unity licensing works. Do not merge the in-progress `feature/crisp-physics` branch.
 
 What the next agent needs to know:
-- Resume on `codex/old-town-heights` in `.worktrees/maps`. No push, PR, or merge was done.
+- Resume on `codex/old-town-heights` in `.worktrees/maps`. Commits `43e2ad9` and the handoff update are local only. No push, PR, or merge was done because the required test, build, and ride-through proof is missing.
 - Run `OldTownRoutesTests`, `OldTownCollectorTests`, `PassAndBoostTests`, and the complete EditMode/PlayMode suites; then build and ride depth two. Confirm all ordinary gaps are at most 2.71 m, roof gaps remain optional, and route joins work in physics.
 - `BiomeCatalogTests.RunsNeverRepeatAPlaceOrAStyleInARow` has an Old Town exception because depth two force-picks this city biome.
 - Capture the five requested moving chase-camera frames under `GravityDebt/Builds/heights-proof` and update the proof report.
