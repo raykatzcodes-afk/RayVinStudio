@@ -168,9 +168,9 @@ namespace GravityDebt.Board
             if (tumbling)
             {
                 tumbleTime += Time.deltaTime;
-                float roll = 1f - Mathf.Exp(-3f * tumbleTime);
-                pivot.localRotation = Quaternion.Euler(230f * roll, 110f * roll, 540f * roll);
-                pivot.localPosition = new Vector3(0.55f * roll, 0.35f * Mathf.Sin(Mathf.Clamp01(tumbleTime * 2f) * Mathf.PI), 0.15f * roll);
+                float tumble = 1f - Mathf.Exp(-3f * tumbleTime);
+                pivot.localRotation = Quaternion.Euler(230f * tumble, 110f * tumble, 540f * tumble);
+                pivot.localPosition = new Vector3(0.55f * tumble, 0.35f * Mathf.Sin(Mathf.Clamp01(tumbleTime * 2f) * Mathf.PI), 0.15f * tumble);
             }
             else
             {
