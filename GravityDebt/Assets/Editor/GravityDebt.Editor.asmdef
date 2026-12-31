@@ -1,0 +1,5 @@
+{
+  "name": "GravityDebt.Editor",
+  "references": ["GravityDebt.App"],
+  "includePlatforms": ["Editor"]
+}

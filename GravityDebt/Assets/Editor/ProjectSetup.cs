@@ -1,0 +1,47 @@
+using System.IO;
+using GravityDebt.App;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+/// <summary>Makes the start scene and the project settings the game needs. Safe to run again.</summary>
+public static class ProjectSetup
+{
+    public const string ScenePath = "Assets/Scenes/Main.unity";
+
+    [MenuItem("Gravity Debt/Set up project")]
+    public static void Run()
+    {
+        PlayerSettings.productName = "Gravity Debt";
+        PlayerSettings.companyName = "RayVinStudio";
+        PlayerSettings.colorSpace = ColorSpace.Linear;
+
+        var player = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
+        player.FindProperty("activeInputHandler").intValue = 1;   // the Input System package only
+        player.ApplyModifiedPropertiesWithoutUndo();
+
+        // Found by name at runtime, so a build would strip them.
+        foreach (string name in new[] { "Standard", "Sprites/Default" }) AlwaysInclude(name);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        new GameObject("Game").AddComponent<GameApp>();
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        AssetDatabase.SaveAssets();
+        Debug.Log("Gravity Debt project set up");
+    }
+
+    static void AlwaysInclude(string shaderName)
+    {
+        var shader = Shader.Find(shaderName);
+        if (shader == null) { Debug.LogError("Missing shader " + shaderName); return; }
+        var graphics = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset")[0]);
+        var list = graphics.FindProperty("m_AlwaysIncludedShaders");
+        for (int i = 0; i < list.arraySize; i++)
+            if (list.GetArrayElementAtIndex(i).objectReferenceValue == shader) return;
+        list.arraySize++;
+        list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = shader;
+        graphics.ApplyModifiedPropertiesWithoutUndo();
+    }
+}

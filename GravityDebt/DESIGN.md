@@ -8,7 +8,7 @@ upper floors have come loose; tricks pay the debt down, and upgrades take your b
 - **Board tiers:** Skateboard, Rocketboard, Hoverboard, Glider. Tier-ups are guaranteed offers after depths 2, 4 and 6.
 - **Controls (gamepad):** left stick steers/leans; right stick down then up pops, and the flick direction picks the flip;
   A push, B brake, triggers grab, bumpers spin, X boost (Rocketboard+), hold Y in air to glide (Glider).
-  Keyboard: WASD, Space hold/release to pop, arrow keys to flick, Q/E spin, Shift boost, F glide.
+  Keyboard: WASD, Space hold/release to pop, arrow keys to flick, Q/E spin, Shift boost, F glide, M sound on/off (starts off).
 - **Physics:** our own model. Momentum first: carving keeps speed, pumping transitions gains it, pop height depends on
   flick timing, and landings are judged on board angle against the surface and travel direction.
 - **Look:** untextured low-poly shapes, dusk colours, floating masonry. All names, levels, art and audio are our own;

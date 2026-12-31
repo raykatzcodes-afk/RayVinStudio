@@ -1,0 +1,8 @@
+{
+  "name": "GravityDebt.App.Tests",
+  "references": ["GravityDebt.Core", "GravityDebt.Board", "GravityDebt.World", "GravityDebt.Run", "GravityDebt.UI", "GravityDebt.App", "Unity.InputSystem", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}
