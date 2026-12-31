@@ -20,7 +20,7 @@ Working looks like:
 - The district has a gate to ride through, a moving cart, a swinging bell, washing, a rocking drawbridge, and distinct warm roof and cool canal lights.
 - The collector follows the rider, flashes before its locked lunge, can be avoided with a jump, and can be defeated with three grind passes.
 
-Tests added (not yet executed because Unity batch mode could not initialize its licensing service):
+Tests added (not executed: the single EditMode attempt timed out during Unity licensing initialization):
 - `OldTownRoutesTests.OldTownAlwaysFollowsBellwaterAtDepthTwo`
 - `OldTownRoutesTests.EveryStreetRoofAndCanalBranchReconnectsToTheExitRoute`
 - `OldTownRoutesTests.AllMainAndRoofGapsFitBothSkaterJumpBenchmarks`

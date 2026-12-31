@@ -6,4 +6,4 @@ Changed: the street keeps at least 4 m clear; lane ends are open, decks remain l
 
 Try: ride the street to depth two, look up for the roof ramps, compare the roof gap and coin line with the canal route, then jump the collector lunge or defeat it with three grind passes.
 
-The required Unity test attempt and play/build proof are not yet recorded. If licensing blocks the test, report that and stop per the brief. No screenshots are present. Capture street, roof, canal, collector-warning, and collector-defeated frames from the moving chase camera after the physics merge and tests. See [the physics inventory](../../../docs/physics/realistic-base-impact.md) for other systems needing review.
+One targeted EditMode test attempt was made on `f2bc9ba`; Unity timed out after 74.85 seconds waiting for licensing and refused the license-client channel before tests executed. No test XML, player build, or screenshots were produced. Stopped after the failed attempt as requested. Run and prove the route tests after the physics branch is available. See [the physics inventory](../../../docs/physics/realistic-base-impact.md) for other systems needing review.
