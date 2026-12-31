@@ -20,7 +20,7 @@ namespace GravityDebt.Hazards
         float timer, cooldown;
         Vector3 target, strikeDirection;
         int grindHits;
-        bool hitThisStrike;
+        bool hitThisStrike, grindCounted;
         public bool Defeated => phase == Phase.Defeated;
         public bool Warning => phase == Phase.Warning;
 
@@ -63,8 +63,11 @@ namespace GravityDebt.Hazards
             Vector3 flatTarget = new Vector3(feet.x, feet.y + 1.4f, feet.z);
             Vector3 delta = flatTarget - root.position;
             float distance = delta.magnitude;
-            if (board.State == RiderState.Grinding && distance <= GrindRange)
+            // One grind is one pass, however long it lasts.
+            if (board.State != RiderState.Grinding) grindCounted = false;
+            else if (!grindCounted && distance <= GrindRange)
             {
+                grindCounted = true;
                 grindHits++;
                 if (OldTownCollectorRules.CanDefeatByGrind(grindHits)) Defeat(); else { phase = Phase.Cooldown; cooldown = 0.45f; }
                 return;
