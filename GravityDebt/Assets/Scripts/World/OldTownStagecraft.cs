@@ -13,9 +13,10 @@ namespace GravityDebt.World
             float z = block.Length * 0.52f;
 
             var arch = At(parent, block, new Vector3(0f, block.HeightAt(z), z), "Old Town Gate");
-            Piece(arch, "left pier", new Vector3(-4.2f, 2.1f, 0f), new Vector3(0.8f, 4.2f, 1.1f), Palette.MaterialFor(biome.Theme, Surface.Masonry));
-            Piece(arch, "right pier", new Vector3(4.2f, 2.1f, 0f), new Vector3(0.8f, 4.2f, 1.1f), Palette.MaterialFor(biome.Theme, Surface.Masonry));
-            Piece(arch, "stone lintel", new Vector3(0f, 4.3f, 0f), new Vector3(8.5f, 0.9f, 1.25f), Palette.MaterialFor(biome.Theme, Surface.Accent));
+            float gateSide = block.Main.Half.At(z) + 2.2f;
+            Piece(arch, "left pier", new Vector3(-gateSide, 2.1f, 0f), new Vector3(0.8f, 4.2f, 1.1f), Palette.MaterialFor(biome.Theme, Surface.Masonry));
+            Piece(arch, "right pier", new Vector3(gateSide, 2.1f, 0f), new Vector3(0.8f, 4.2f, 1.1f), Palette.MaterialFor(biome.Theme, Surface.Masonry));
+            Piece(arch, "stone lintel", new Vector3(0f, 4.3f, 0f), new Vector3(gateSide * 2f + 0.8f, 0.9f, 1.25f), Palette.MaterialFor(biome.Theme, Surface.Accent));
             Piece(arch, "market sign", new Vector3(0f, 4.15f, 0.69f), new Vector3(2.7f, 0.42f, 0.12f), Palette.MaterialFor(biome.Theme, Surface.Glow, biome.Glow));
 
             var cart = At(parent, block, new Vector3(0f, block.HeightAt(z) + 0.65f, z + 18f), "Canal goods cart");
@@ -38,7 +39,8 @@ namespace GravityDebt.World
             washing.gameObject.AddComponent<OldTownMotion>().Configure(OldTownMotion.Kind.Washing, 0.5f, 0f, 1f);
 
             var drawbridge = At(parent, block, new Vector3(canal.Centre.At(tunnelZ), canal.ProfileAt(tunnelZ) + 0.15f, tunnelZ), "Low canal drawbridge");
-            Piece(drawbridge, "hinged span", new Vector3(0f, 0f, 1.6f), new Vector3(5f, 0.26f, 3.2f), Palette.MaterialFor(biome.Theme, Surface.Timber));
+            float canalSide = Mathf.Sign(canal.Centre.At(tunnelZ));
+            Piece(drawbridge, "hinged span", new Vector3(canalSide * (canal.Half.At(tunnelZ) + 3.2f), 0f, 1.6f), new Vector3(5f, 0.26f, 3.2f), Palette.MaterialFor(biome.Theme, Surface.Timber));
             drawbridge.gameObject.AddComponent<OldTownMotion>().Configure(OldTownMotion.Kind.Drawbridge, 0.42f, 14f, 1f);
 
             var roofLight = At(parent, block, new Vector3(roof.Centre.At(roofZ), roof.ProfileAt(roofZ) + 3.8f, roofZ), "Rooftop lantern light");
