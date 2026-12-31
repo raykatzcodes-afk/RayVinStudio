@@ -29,24 +29,34 @@ namespace GravityDebt.World.Tests
                 Assert.AreEqual("Old Town Heights", plan.Name);
                 Assert.AreEqual(ModuleKind.Spawn, plan.Modules[0].Kind);
                 Assert.AreEqual(ModuleKind.Exit, plan.Modules[plan.Modules.Count - 1].Kind);
-                int branches = 0;
+                int branches = 0, jumpBonuses = 0;
                 foreach (var module in plan.Modules)
                 {
                     if (!module.HasOldTownBranches) continue;
-                    Assert.AreEqual(3, module.Strips.Count, $"seed {seed}: Old Town branch module should have a street, roof, and canal");
+                    Assert.That(module.Strips.Count, Is.InRange(3, 4), $"seed {seed}: Old Town branch module should have street, roof, canal, and optional bonus");
                     branches++;
                     float street = module.HeightAt(module.Length * 0.5f);
                     Assert.Greater(module.Strips[1].ProfileAt(module.Length * 0.5f), street + 2.8f, $"seed {seed}: roof height");
                     Assert.Less(module.Strips[2].ProfileAt(module.Length * 0.5f), street - 2.2f, $"seed {seed}: canal depth");
-                    for (int i = 1; i < module.Strips.Count; i++)
+                    for (int i = 1; i < 3; i++)
                     {
                         Strip route = module.Strips[i];
+                        Assert.AreEqual(EdgeKind.Open, route.Left, $"seed {seed}: branch lane must have an open left entry");
+                        Assert.AreEqual(EdgeKind.Open, route.Right, $"seed {seed}: branch lane must have an open right entry");
                         Assert.AreEqual(0f, route.Centre.At(0f), 0.01f);
                         Assert.AreEqual(0f, route.Centre.At(module.Length), 0.01f);
                         Assert.AreEqual(module.HeightAt(0f), route.ProfileAt(0f), 0.01f);
                         Assert.AreEqual(module.HeightAt(module.Length), route.ProfileAt(module.Length), 0.01f);
                         Assert.IsTrue(route.Covers(0f, 0f));
                         Assert.IsTrue(route.Covers(0f, module.Length));
+                        for (float z = 0f; z <= module.Length; z += 0.5f)
+                        {
+                            Assert.GreaterOrEqual(OldTownRoutes.ClearStreetWidth(module, z), OldTownRoutes.MinimumClearStreetWidth - 0.01f,
+                                $"seed {seed}: street is too narrow at {z:0.0}m");
+                            if (!OldTownRoutes.LaneIsOutsideStreet(module, route, z))
+                                Assert.AreEqual(module.HeightAt(z), route.ProfileAt(z), 0.01f,
+                                    $"seed {seed}: ramp or drop intrudes into the street at {z:0.0}m");
+                        }
                         foreach (Vector2[] deck in route.Decks)
                             for (int point = 1; point < deck.Length; point++)
                             {
@@ -54,8 +64,26 @@ namespace GravityDebt.World.Tests
                                 Assert.LessOrEqual(slope, LayoutPlanner.MaxSlope + 0.01f, $"seed {seed}: transfer ramp slope");
                             }
                     }
+                    Assert.AreEqual(module.HasOldTownJumpBonus, module.Strips.Count == 4, $"seed {seed}: bonus marker and route must agree");
+                    if (module.HasOldTownJumpBonus)
+                    {
+                        jumpBonuses++;
+                        Strip bonus = module.Strips[3], roof = module.Strips[1];
+                        Assert.AreEqual(roof.Centre.At(bonus.Start), bonus.Centre.At(bonus.Start), 0.01f);
+                        Assert.AreEqual(roof.Centre.At(bonus.End), bonus.Centre.At(bonus.End), 0.01f);
+                        Assert.Greater(bonus.Gaps[0].Length, OldTownRoutes.RoofGapLimit);
+                        Assert.LessOrEqual(bonus.Gaps[0].Length, Mathf.Min(OldTownRoutes.OptionalRoofGap(), module.Length * 0.08f) + 0.01f);
+                        Assert.LessOrEqual(bonus.Gaps[0].End, bonus.End);
+                        foreach (Vector2[] deck in bonus.Decks)
+                            for (int point = 1; point < deck.Length; point++)
+                            {
+                                float slope = Mathf.Abs(deck[point].y - deck[point - 1].y) / (deck[point].x - deck[point - 1].x);
+                                Assert.LessOrEqual(slope, LayoutPlanner.MaxSlope + 0.01f, $"seed {seed}: optional roof ramp slope");
+                            }
+                    }
                 }
                 Assert.GreaterOrEqual(branches, 2, $"seed {seed}: expected two separate up-route shortcuts");
+                Assert.Greater(jumpBonuses, 0, $"seed {seed}: expected a long roof jump as an optional bonus");
             }
         }
 
@@ -81,11 +109,11 @@ namespace GravityDebt.World.Tests
                 var plan = LayoutPlanner.Plan(seed * 6151, 2, BoardTier.Skateboard, CourseStyle.City);
                 foreach (var module in plan.Modules)
                 {
-                    if (module.Strips.Count >= 3)
+                    if (module.HasOldTownBranches)
                     {
                         float roofGap = module.Strips[1].Gaps[0].Length;
-                        Assert.Greater(roofGap, safeStreetGap, $"seed {seed}: roof route should be optional at base physics");
-                        Assert.LessOrEqual(roofGap, currentRange * 0.68f + 0.01f);
+                        Assert.LessOrEqual(roofGap, OldTownRoutes.RoofGapLimit + 0.001f, $"seed {seed}: main roof line must fit an ordinary ollie");
+                        Assert.LessOrEqual(roofGap, baseRange * OldTownRoutes.StreetGapSafety + 0.01f);
                     }
                     foreach (var gap in module.Main.Gaps)
                     {
@@ -93,8 +121,12 @@ namespace GravityDebt.World.Tests
                         Assert.Less(gap.Length, minimumRange);
                         Assert.GreaterOrEqual(gap.Drop, -0.1f);
                     }
-                    foreach (var strip in module.Strips)
-                        foreach (var gap in strip.Gaps) Assert.Less(gap.Length, currentRange * 0.68f + 0.01f, $"seed {seed}, {module.Kind}, optional gap exceeds current jump envelope");
+                    if (module.HasOldTownBranches)
+                    {
+                        Assert.LessOrEqual(module.Strips[1].Gaps[0].Length, OldTownRoutes.RoofGapLimit + 0.001f,
+                            $"seed {seed}, {module.Kind}, main Old Town roof gap is too long");
+                        Assert.AreEqual(module.HasOldTownJumpBonus, module.Strips.Count == 4);
+                    }
                 }
             }
             float optionalRoof = OldTownRoutes.OptionalRoofGap();

@@ -267,6 +267,7 @@ namespace GravityDebt.World
         /// <summary>The first is the main way, which never asks for more than the board can do.</summary>
         public List<Strip> Strips = new List<Strip> { new Strip() };
         public bool HasOldTownBranches;
+        public bool HasOldTownJumpBonus;
         public List<Bend> Bends = new List<Bend>();
         public List<Feature> Features = new List<Feature>();
         /// <summary>Unrolled space.</summary>
