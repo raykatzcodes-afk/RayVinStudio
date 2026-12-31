@@ -143,7 +143,7 @@ namespace GravityDebt.Run.Tests
             foreach (string id in new[] { "meta_warm_legs", "meta_good_shoes", "meta_steady_eye", "meta_local_name" })
                 Assert.That(meta.LevelOf(id), Is.EqualTo(3), id);
             Assert.That(new Shop(meta).Style.Deck, Is.EqualTo(new BoardStyle().Deck));
-            Assert.That(meta.ToJson().Replace(" ", ""), Does.Contain("\"Version\":2"));
+            Assert.That(meta.ToJson().Replace(" ", ""), Does.Contain("\"Version\":3"));
         }
 
         [Test]

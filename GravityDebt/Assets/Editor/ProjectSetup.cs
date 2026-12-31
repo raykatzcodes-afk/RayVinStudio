@@ -32,6 +32,19 @@ public static class ProjectSetup
         Debug.Log("Gravity Debt project set up");
     }
 
+    /// <summary>For the command line: -executeMethod ProjectSetup.BuildWindows -buildTo folder</summary>
+    public static void BuildWindows()
+    {
+        string[] args = System.Environment.GetCommandLineArgs();
+        int at = System.Array.IndexOf(args, "-buildTo");
+        string folder = at >= 0 && at + 1 < args.Length ? args[at + 1] : "Builds/Latest";
+        var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, folder + "/Gravity Debt.exe",
+            BuildTarget.StandaloneWindows64, BuildOptions.None);
+        Debug.Log("BUILD " + report.summary.result + ", errors " + report.summary.totalErrors);
+        if (Application.isBatchMode)
+            EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+    }
+
     static void AlwaysInclude(string shaderName)
     {
         var shader = Shader.Find(shaderName);

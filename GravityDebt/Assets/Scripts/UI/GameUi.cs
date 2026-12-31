@@ -31,7 +31,9 @@ namespace GravityDebt.UI
         RunPhase phase;
         Hud hud;
         UpgradeScreen upgrades;
-        UiScreen menu, pause, end, active;
+        UiScreen menu, pause, active;
+        EndScreen end;
+        RecordsPanel records;
         IShop shop;
         SettingsScreen settings;
         GuideScreen guide;
@@ -42,12 +44,11 @@ namespace GravityDebt.UI
         Text menuCoins;
         int shownMenuCoins = -1;
         readonly RectTransform[] titleLetters = new RectTransform[TitleTop.Length];
-        Text endTitle, endSub, endValues;
 
         // Run totals for the end screen. The director's score may restart with each district.
-        int bankedScore, lastScore, tricksLanded, bestTrickScore, bails;
-        string bestTrick;
+        int bankedScore, lastScore, tricksLanded, bails;
         int endShownOnFrame = -1;
+        bool endNeedsRefill;
 
         /// <summary>rider may be null and set later with SetRider. Without a shop its menu button is left out.</summary>
         public static GameUi Create(IRunDirector director, IRider rider, IShop shop = null)
@@ -140,9 +141,16 @@ namespace GravityDebt.UI
 
             if (phase == RunPhase.ChoosingUpgrade) upgrades.Tick(director.Offers);
             else active?.Tick();
+            if (endNeedsRefill && Time.frameCount > endShownOnFrame)
+            {
+                // Once more a frame later, when everyone has heard that the run ended and the recap is final.
+                endNeedsRefill = false;
+                if (active == end.Screen) FillEnd(phase == RunPhase.Victory);
+            }
             if (active != menu) return;
             FloatTitle();
             ShowMenuCoins();
+            records.Refresh(director.Records);
         }
 
         // ---- Pages over the menu and pause ----
@@ -200,11 +208,6 @@ namespace GravityDebt.UI
         {
             if (phase != RunPhase.Riding) return;
             tricksLanded++;
-            if (bestTrick == null || result.BaseScore > bestTrickScore)
-            {
-                bestTrick = result.Name;
-                bestTrickScore = result.BaseScore;
-            }
             hud.TrickLanded(result);
         }
 
@@ -247,8 +250,8 @@ namespace GravityDebt.UI
 
         void ResetTotals()
         {
-            bankedScore = lastScore = tricksLanded = bestTrickScore = bails = 0;
-            bestTrick = null;
+            bankedScore = lastScore = tricksLanded = bails = 0;
+            hud.BeginRun();
         }
 
         void TrackScore()
@@ -275,6 +278,7 @@ namespace GravityDebt.UI
             {
                 case RunPhase.Menu:
                     active = menu;
+                    records.Refresh(director.Records);
                     menu.Open();
                     break;
                 case RunPhase.Riding:
@@ -288,8 +292,9 @@ namespace GravityDebt.UI
                 case RunPhase.Victory:
                     FillEnd(next == RunPhase.Victory);
                     endShownOnFrame = Time.frameCount;
-                    active = end;
-                    end.Open();
+                    endNeedsRefill = true;
+                    active = end.Screen;
+                    end.Screen.Open();
                     break;
             }
         }
@@ -346,7 +351,7 @@ namespace GravityDebt.UI
             if (shop != null) shopPage = new ShopScreen(transform, shop, () => rider, GoBack);
             upgrades = new UpgradeScreen(transform, index => director.ChooseUpgrade(index));
             BuildMenu();
-            BuildEnd();
+            end = new EndScreen(transform, StartRun, ReturnToMenu);
             BuildPause();
         }
 
@@ -386,8 +391,9 @@ namespace GravityDebt.UI
             AddMenuButton(menu, topLeft, ref y, "SETTINGS", b => OpenPage(settings, b));
             AddMenuButton(menu, topLeft, ref y, "QUIT", _ => Quit());
 
+            records = new RecordsPanel(menu.Root, new Vector2(-70, -44), new Vector2(860, 160));
             FacetPanel panel = UiFactory.MakePanel("Controls", menu.Root, PanelStyle.Plank, UiFactory.Panel);
-            UiFactory.Place(panel.rectTransform, new Vector2(1, 0.5f), new Vector2(-70, 0), new Vector2(860, 780));
+            UiFactory.Place(panel.rectTransform, new Vector2(1, 1), new Vector2(-70, -224), new Vector2(860, 780));
             Text heading = UiFactory.MakeText("Heading", panel.transform, "CONTROLS", 38, UiFactory.Gold,
                 TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
             UiFactory.Place(heading.rectTransform, topLeft, new Vector2(44, -28), new Vector2(400, 46));
@@ -431,43 +437,10 @@ namespace GravityDebt.UI
             AddMenuButton(pause, centre, ref y, "END RUN", _ => ReturnToMenu());
         }
 
-        void BuildEnd()
-        {
-            end = new UiScreen("End", transform, new Color(0.1f, 0.08f, 0.09f, 0.72f), 0.6f);
-            var top = new Vector2(0.5f, 1f);
-            endTitle = UiFactory.Outlined(UiFactory.MakeText("Title", end.Root, "", 104, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 4f);
-            UiFactory.Place(endTitle.rectTransform, top, new Vector2(0, -110), new Vector2(1500, 120));
-            endSub = UiFactory.MakeText("Sub", end.Root, "", 32, UiFactory.Paper);
-            UiFactory.Place(endSub.rectTransform, top, new Vector2(0, -235), new Vector2(1500, 44));
-
-            FacetPanel panel = UiFactory.MakePanel("Stats", end.Root, PanelStyle.Parchment, UiFactory.Parchment);
-            UiFactory.Place(panel.rectTransform, top, new Vector2(0, -320), new Vector2(900, 400));
-            Text labels = UiFactory.MakeText("Labels", panel.transform,
-                "Points this run\nDistrict reached\nTricks landed\nBest trick\nBails\nCoins", 32, UiFactory.ParchmentInk, TextAnchor.UpperLeft);
-            labels.lineSpacing = 1.5f;
-            UiFactory.Place(labels.rectTransform, new Vector2(0, 1), new Vector2(50, -36), new Vector2(330, 340));
-            endValues = UiFactory.MakeText("Values", panel.transform, "", 32, UiFactory.Night, TextAnchor.UpperRight, FontStyle.Bold);
-            endValues.lineSpacing = 1.5f;
-            UiFactory.Place(endValues.rectTransform, new Vector2(1, 1), new Vector2(-50, -36), new Vector2(520, 340));
-
-            Button retry = UiFactory.MakeButton("Retry", end.Root, "NEW RUN", StartRun);
-            UiFactory.Place((RectTransform)retry.transform, top, new Vector2(-240, -790), new Vector2(440, 90));
-            Button leave = UiFactory.MakeButton("Menu", end.Root, "MAIN MENU", ReturnToMenu);
-            UiFactory.Place((RectTransform)leave.transform, top, new Vector2(240, -790), new Vector2(440, 90));
-            end.First = retry;
-        }
-
         void FillEnd(bool won)
         {
             TrackScore();
-            endTitle.text = won ? "PAID IN FULL" : "GRAVITY COLLECTS";
-            endTitle.color = won ? UiFactory.Gold : UiFactory.Alarm;
-            endSub.text = won ? "Every district crossed. The sky is yours." : "The run is over, but your credit is still good.";
-            string shortName = bestTrick != null && bestTrick.Length > 24 ? bestTrick.Substring(0, 22) + "..." : bestTrick;
-            string best = shortName == null ? "-" : shortName + " (" + Hud.Format(bestTrickScore) + " base)";
-            endValues.text = Hud.Format(bankedScore + lastScore) + "\n"
-                + Hud.Format(director.Depth) + " of " + Hud.Format(director.DistrictCount) + "\n"
-                + Hud.Format(tricksLanded) + "\n" + best + "\n" + Hud.Format(bails) + "\n" + Hud.Format(director.Coins);
+            end.Fill(won, director, bankedScore + lastScore, tricksLanded, bails);
         }
     }
 }

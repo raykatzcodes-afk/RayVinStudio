@@ -37,6 +37,9 @@ namespace GravityDebt.Run
         /// <summary>Extra score in percent, earned by clearing districts without a bail.</summary>
         public float CleanDistrictBonus { get; internal set; }
 
+        /// <summary>This district's challenges. They stay readable until the next district or run.</summary>
+        public IReadOnlyList<Challenge> Challenges { get; internal set; } = Array.Empty<Challenge>();
+
         internal void ClearOffers() => Offers = NoOffers;
     }
 }

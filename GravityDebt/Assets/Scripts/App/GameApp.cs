@@ -73,6 +73,8 @@ namespace GravityDebt.App
 
         void Update()
         {
+            // Long descents: a fall counts by how far below the nearby route it is.
+            Rider.KillHeight = generator.KillHeightAt(Rider.Transform.position);
             if (Keyboard.current == null || !Keyboard.current.mKey.wasPressedThisFrame) return;
             GameSettings.Muted = !GameSettings.Muted;
             GameSettings.Apply();
@@ -107,7 +109,7 @@ namespace GravityDebt.App
             Rider.KillHeight = Level.KillHeight;
             Rider.Respawn(Level.SpawnPosition, Level.SpawnRotation);
             hazards.Populate(Level, seed, depth, tier, Rider, level);
-            DistrictAtmosphere.ApplyTo(lens, depth);
+            DistrictAtmosphere.ApplyTo(lens, generator.LastBiome);
             chase.Snap();
             if (ui != null) AnnounceLevel();
         }

@@ -12,6 +12,7 @@ namespace GravityDebt.UI
         const float PopupSeconds = 2.2f, NoticeSeconds = 4f;
         const int LowTimeSeconds = 15;
         static readonly string[] smallNumbers = new string[2000], clock = new string[1200];
+        static readonly string[] times = new string[3000], nextTimes = new string[3000];
 
         sealed class Popup
         {
@@ -33,6 +34,8 @@ namespace GravityDebt.UI
         readonly ComboMeter combo;
         readonly AbilityChips abilities;
         readonly TrickStrip strip;
+        readonly ChallengeList challenges;
+        readonly BestTrickCard bestTrick;
         readonly CanvasGroup noticeGroup;
         readonly List<FacetPanel> pips = new List<FacetPanel>();
         readonly Popup[] popups = new Popup[4];
@@ -45,6 +48,7 @@ namespace GravityDebt.UI
         Popup awaitingScore;
         bool goalMet, introPending;
         int landed;
+        bool landedSinceTick;
 
         public Hud(Transform parent)
         {
@@ -105,7 +109,7 @@ namespace GravityDebt.UI
             UiFactory.Place(boostTrack, new Vector2(1, 0.5f), Vector2.zero, new Vector2(270, 14));
 
             trick = UiFactory.Outlined(UiFactory.MakeText("Trick", root, "", 44, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 3f);
-            UiFactory.Place(trick.rectTransform, bottomCentre, new Vector2(0, 100), new Vector2(960, 56));
+            UiFactory.Place(trick.rectTransform, bottomCentre, new Vector2(0, 112), new Vector2(960, 56));
             UiFactory.Fit(trick, 18);
             for (int i = 0; i < popups.Length; i++) popups[i] = MakePopup(root, bottomCentre);
 
@@ -121,6 +125,8 @@ namespace GravityDebt.UI
             combo = new ComboMeter(root);
             abilities = new AbilityChips(root);
             strip = new TrickStrip(root);
+            challenges = new ChallengeList(root);
+            bestTrick = new BestTrickCard(root);
             shouts = new ShoutFeed(root);
             intro = new PlaceIntro(root);
             BeginDistrict();
@@ -129,7 +135,7 @@ namespace GravityDebt.UI
         static Popup MakePopup(Transform root, Vector2 anchor)
         {
             var popup = new Popup { Rect = UiFactory.NewRect("Popup", root) };
-            UiFactory.Place(popup.Rect, anchor, new Vector2(0, 170), new Vector2(1000, 90));
+            UiFactory.Place(popup.Rect, anchor, new Vector2(0, 184), new Vector2(1000, 90));
             popup.Group = popup.Rect.gameObject.AddComponent<CanvasGroup>();
             popup.Group.alpha = 0f;
             popup.Title = UiFactory.Outlined(UiFactory.MakeText("Title", popup.Rect, "", 46, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 3f);
@@ -139,6 +145,9 @@ namespace GravityDebt.UI
             UiFactory.Place(popup.Detail.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -54), new Vector2(960, 38));
             return popup;
         }
+
+        /// <summary>Before the first district of a run.</summary>
+        public void BeginRun() => bestTrick.BeginRun();
 
         /// <summary>Forgets everything shown, so the next Tick writes it all again.</summary>
         public void BeginDistrict()
@@ -151,6 +160,9 @@ namespace GravityDebt.UI
             introPending = true;
             ShowGate(false);
             combo.Clear();
+            challenges.Clear();
+            bestTrick.Hide();
+            landedSinceTick = false;
             shouts.Clear();
             intro.Hide();
             trick.text = "";
@@ -230,6 +242,7 @@ namespace GravityDebt.UI
         public void TrickLanded(TrickResult result)
         {
             trick.text = "";
+            landedSinceTick = true;
             Popup popup = popups[0];
             foreach (Popup candidate in popups)
                 if (candidate.Age > popup.Age) popup = candidate;
@@ -237,7 +250,7 @@ namespace GravityDebt.UI
             // Move the ones still showing up a line.
             foreach (Popup other in popups)
                 if (other != popup && other.Age < PopupSeconds) other.Rect.anchoredPosition += new Vector2(0, 92);
-            popup.Rect.anchoredPosition = new Vector2(0, 170);
+            popup.Rect.anchoredPosition = new Vector2(0, 184);
             popup.Age = 0f;
             popup.Rect.localEulerAngles = new Vector3(0, 0, landed++ % 2 == 0 ? 2.5f : -2f);
             popup.Title.text = result.Name ?? "";
@@ -334,6 +347,15 @@ namespace GravityDebt.UI
             if (gateChip.gameObject.activeSelf != canPoint) gateChip.gameObject.SetActive(canPoint);
             if (canPoint) PointAtGate(rider);
             combo.Tick(director, dt);
+            if (challenges.Tick(director.Challenges, dt))
+            {
+                shouts.Say("JOB DONE!", UiFactory.Mint);
+                UiSignals.Raise(UiSound.Achieved);
+            }
+            // Asked only after a landing: the director may put the recap together each time.
+            if (landedSinceTick && bestTrick.Check(director.Recap)) UiSignals.Raise(UiSound.Achieved);
+            landedSinceTick = false;
+            bestTrick.Tick(dt);
             abilities.Tick(stats != null ? stats.Abilities : Ability.None);
             strip.Tick(dt);
             shouts.Tick(dt);
@@ -402,6 +424,19 @@ namespace GravityDebt.UI
             seconds = Mathf.Min(seconds, clock.Length - 1);
             int rest = seconds % 60;
             return clock[seconds] ?? (clock[seconds] = seconds / 60 + (rest < 10 ? ":0" : ":") + rest);
+        }
+
+        /// <summary>A multiplier such as x1.25, kept so that repeats make no garbage.</summary>
+        internal static string Times(float value)
+        {
+            int hundredths = Mathf.Clamp(Mathf.RoundToInt(value * 100f), 0, times.Length - 1);
+            return times[hundredths] ?? (times[hundredths] = "x" + (hundredths / 100f).ToString("0.##", CultureInfo.InvariantCulture));
+        }
+
+        internal static string NextTimes(float value)
+        {
+            int hundredths = Mathf.Clamp(Mathf.RoundToInt(value * 100f), 0, nextTimes.Length - 1);
+            return nextTimes[hundredths] ?? (nextTimes[hundredths] = "NEXT TRICK  " + Times(value));
         }
 
         internal static string Format(int value)

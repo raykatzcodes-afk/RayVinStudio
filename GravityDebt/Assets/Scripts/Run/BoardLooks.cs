@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using GravityDebt.Core;
 using UnityEngine;
@@ -15,9 +16,29 @@ namespace GravityDebt.Run
         public Color Color { get; }
         /// <summary>For Pattern and Shape: the number BoardStyle uses.</summary>
         public int Value { get; }
+        public string Description { get; }
+        /// <summary>How a Shape rides: strengths first, then the cost. Empty for everything else.</summary>
+        public IReadOnlyList<StatChange> Changes { get; }
 
         internal BoardLook(string id, string title, ShopCategory category, int cost, Color color, int value)
-        { Id = id; Title = title; Category = category; Cost = cost; Color = color; Value = value; }
+        {
+            Id = id; Title = title; Category = category; Cost = cost; Color = color; Value = value;
+            Description = "Changes how your board looks, not how it rides.";
+            Changes = Array.Empty<StatChange>();
+        }
+
+        /// <summary>A deck shape. {0}, {1}... in the text are the changes, so the words always match the numbers.</summary>
+        internal BoardLook(string id, string title, int cost, int value, string text, params StatChange[] changes)
+            : this(id, title, ShopCategory.Shape, cost, Color.white, value)
+        {
+            Changes = changes;
+            Description = string.Format(text, Array.ConvertAll(changes, c => (object)StatText.Describe(c)));
+        }
+
+        public void ApplyTo(BoardStats stats)
+        {
+            foreach (var change in Changes) change.ApplyTo(stats);
+        }
 
         public void ApplyTo(BoardStyle style)
         {
@@ -33,7 +54,7 @@ namespace GravityDebt.Run
         }
     }
 
-    /// <summary>Every colour, pattern and shape in the shop. Ids are in saves, so never rename one.</summary>
+    /// <summary>Every colour, pattern and shape in the shop. Only shapes change the ride. Ids are in saves, so never rename one.</summary>
     public static class BoardLooks
     {
         public static readonly ShopCategory[] Categories =
@@ -77,7 +98,7 @@ namespace GravityDebt.Run
 
             const ShopCategory deck = ShopCategory.Deck, accent = ShopCategory.Accent,
                 wheels = ShopCategory.Wheels, trail = ShopCategory.Trail,
-                pattern = ShopCategory.Pattern, shape = ShopCategory.Shape;
+                pattern = ShopCategory.Pattern;
 
             Paint(deck, "brick", "Brick Dust", 0, style.Deck);
             Hex(deck, "slate", "Wet Slate", 0, 0x4A5568);
@@ -139,11 +160,16 @@ namespace GravityDebt.Run
             Form(pattern, "flames", "Flames", 120, 5);
             Form(pattern, "grid", "Grid", 90, 6);
 
-            Form(shape, "popsicle", "Classic Popsicle", 0, 0);
-            Form(shape, "square", "Square Tail", 50, 1);
-            Form(shape, "fish", "Fish", 80, 2);
-            Form(shape, "cruiser", "Cruiser", 80, 3);
-            Form(shape, "coffin", "Coffin", 150, 4);
+            StatChange Mul(StatId stat, float value) => new StatChange(stat, StatOp.Multiply, value);
+            all.Add(new BoardLook("shape_popsicle", "Classic Popsicle", 0, 0, "All-rounder: no strengths, no costs."));
+            all.Add(new BoardLook("shape_square", "Square Tail", 50, 1, "Tech deck: {0} and {1}, but {2}.",
+                Mul(StatId.PopSpeed, 1.12f), Mul(StatId.SpinSpeed, 1.25f), Mul(StatId.BailTolerance, 0.85f)));
+            all.Add(new BoardLook("shape_fish", "Fish", 80, 2, "Carving deck: {0} and {1}, but {2}.",
+                Mul(StatId.TurnRate, 1.3f), Mul(StatId.Grip, 1.3f), Mul(StatId.PopSpeed, 0.9f)));
+            all.Add(new BoardLook("shape_cruiser", "Cruiser", 80, 3, "Speed deck: {0} and {1}, but {2}.",
+                Mul(StatId.TopSpeed, 1.15f), Mul(StatId.PushAcceleration, 1.25f), Mul(StatId.SpinSpeed, 0.75f)));
+            all.Add(new BoardLook("shape_coffin", "Coffin", 150, 4, "Rail deck: {0} and {1}, but {2}.",
+                Mul(StatId.GrindFriction, 0.4f), Mul(StatId.BailTolerance, 1.2f), Mul(StatId.TopSpeed, 0.88f)));
             return all;
         }
     }

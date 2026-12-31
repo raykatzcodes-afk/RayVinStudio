@@ -50,8 +50,8 @@ namespace GravityDebt.Run
     /// <summary>Banked coins, permanent unlocks and board looks. Knows JSON but not the disk; see MetaStore.</summary>
     public sealed class MetaProgress
     {
-        /// <summary>1 had coins and unlocks only; 2 added looks.</summary>
-        const int CurrentVersion = 2;
+        /// <summary>1 had coins and unlocks only; 2 added looks; 3 added records.</summary>
+        const int CurrentVersion = 3;
 
         public static IReadOnlyList<MetaUnlock> Unlocks { get; } = new[]
         {
@@ -87,6 +87,15 @@ namespace GravityDebt.Run
 
         public int BankedCoins { get; private set; }
 
+        PlayerRecords records = new PlayerRecords();
+
+        /// <summary>Bests across all runs. Setting stores a corrected copy.</summary>
+        public PlayerRecords Records
+        {
+            get => records;
+            internal set => records = RunLog.Clean(value);
+        }
+
         public static MetaUnlock Find(string id)
         {
             foreach (var unlock in Unlocks)
@@ -118,11 +127,12 @@ namespace GravityDebt.Run
             return true;
         }
 
-        /// <summary>Default stats with every bought unlock applied. A new object each time.</summary>
+        /// <summary>Default stats with every bought unlock and the equipped deck shape applied. A new object each time.</summary>
         public BoardStats StartingStats()
         {
             var stats = BoardStats.Default();
             foreach (var unlock in Unlocks) unlock.Apply(stats, LevelOf(unlock.Id));
+            EquippedLook(ShopCategory.Shape).ApplyTo(stats);
             return stats;
         }
 
@@ -163,7 +173,7 @@ namespace GravityDebt.Run
 
         public string ToJson()
         {
-            var data = new SaveData { Version = CurrentVersion, Coins = BankedCoins };
+            var data = new SaveData { Version = CurrentVersion, Coins = BankedCoins, Records = records };
             foreach (var pair in levels)
                 data.Unlocks.Add(new SavedUnlock { Id = pair.Key, Level = pair.Value });
             data.Looks.AddRange(looks);
@@ -194,6 +204,7 @@ namespace GravityDebt.Run
             foreach (string id in data.Looks ?? new List<string>())
                 if (BoardLooks.Find(id) != null) progress.looks.Add(id);
             foreach (string id in data.Equipped ?? new List<string>()) progress.TryEquip(id);
+            progress.Records = data.Records;    // older saves have none, which leaves them empty
             return true;
         }
 
@@ -205,6 +216,7 @@ namespace GravityDebt.Run
             public List<SavedUnlock> Unlocks = new List<SavedUnlock>();
             public List<string> Looks = new List<string>();
             public List<string> Equipped = new List<string>();
+            public PlayerRecords Records = new PlayerRecords();
         }
 
         [Serializable]

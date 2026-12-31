@@ -20,7 +20,7 @@ namespace GravityDebt.Run
 
         readonly Queue<string> recent = new Queue<string>();
         readonly PerkSet perks;
-        float bonus;
+        float bonus, timeMax;
 
         public ComboTracker(PerkSet perks = null) { this.perks = perks ?? new PerkSet(); }
 
@@ -29,6 +29,8 @@ namespace GravityDebt.Run
         /// <summary>Tricks landed in the current combo. Below Chain when an upgrade hands out extra steps.</summary>
         public int Tricks { get; private set; }
         public float TimeLeft { get; private set; }
+        /// <summary>What TimeLeft was when it was last topped up; the full window without a combo.</summary>
+        public float TimeMax => TimeLeft > 0f ? timeMax : FullWindow;
         public float FullWindow => Window + perks[Perk.ComboSeconds];
 
         public float Multiplier
@@ -59,7 +61,7 @@ namespace GravityDebt.Run
 
             AddSteps(1);
             Tricks++;
-            TimeLeft = Mathf.Max(TimeLeft, FullWindow);
+            timeMax = TimeLeft = Mathf.Max(TimeLeft, FullWindow);
             recent.Enqueue(trick.Name ?? "");
             if (recent.Count > Memory) recent.Dequeue();
 
@@ -78,14 +80,15 @@ namespace GravityDebt.Run
         {
             if (!(amount > 0f)) return;
             bonus += amount;
-            if (TimeLeft <= 0f) TimeLeft = FullWindow;
+            if (TimeLeft <= 0f) timeMax = TimeLeft = FullWindow;
         }
 
         /// <summary>More time for the next trick, up to twice the window. Does nothing without a combo.</summary>
         public void Extend(float seconds)
         {
-            if (TimeLeft > 0f && seconds > 0f)
-                TimeLeft = Mathf.Max(TimeLeft, Mathf.Min(TimeLeft + seconds, FullWindow * 2f));
+            if (TimeLeft <= 0f || !(seconds > 0f)) return;
+            TimeLeft = Mathf.Max(TimeLeft, Mathf.Min(TimeLeft + seconds, FullWindow * 2f));
+            timeMax = Mathf.Max(timeMax, TimeLeft);
         }
 
         public void Tick(float deltaTime)

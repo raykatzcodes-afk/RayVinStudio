@@ -10,7 +10,7 @@ namespace GravityDebt.UI
     /// <summary>Spends banked coins. Kept to the left so the real board, wearing the highlighted look, shows on the right.</summary>
     internal sealed class ShopScreen : Page
     {
-        const int CardCount = 8, MaxPips = 8;
+        const int CardCount = 8, WideCount = 5, MaxPips = 8;
         const float Width = 880f;
         static readonly string[] tabNames = { "UPGRADES", "DECK", "ACCENT", "WHEELS", "TRAIL", "PATTERN", "SHAPE" };
         static readonly Color ownedColor = new Color(0.27f, 0.36f, 0.24f, 1f), ownedFocus = new Color(0.36f, 0.5f, 0.3f, 1f);
@@ -21,7 +21,8 @@ namespace GravityDebt.UI
             public Image Icon, Coin;
             public Button Button;
             public FocusStyle Focus;
-            public Text Title, State;
+            public Text Title, State, Strength, Weakness;
+            public Image StrengthArrow, WeaknessArrow;
             public readonly Image[] Pips = new Image[MaxPips];
         }
 
@@ -84,7 +85,6 @@ namespace GravityDebt.UI
             var topLeft = new Vector2(0, 1);
             var card = new Card { Back = UiFactory.MakePanel("Card" + index, parent, PanelStyle.Block, UiFactory.Panel) };
             Transform root = card.Back.transform;
-            UiFactory.Place(card.Back.rectTransform, topLeft, new Vector2(34 + index % 2 * 409, -176 - index / 2 * 132), new Vector2(401, 124));
             card.Tile = UiFactory.MakePanel("Tile", root, PanelStyle.Block, Color.white);
             UiFactory.Place(card.Tile.rectTransform, left, new Vector2(16, 0), new Vector2(90, 90));
             card.Icon = UiFactory.MakeIcon("Icon", card.Tile.transform, null, Color.white);
@@ -102,12 +102,79 @@ namespace GravityDebt.UI
             card.State = UiFactory.MakeText("State", root, "", 25, UiFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiFactory.Place(card.State.rectTransform, topLeft, new Vector2(154, -76), new Vector2(230, 32));
             UiFactory.Fit(card.State, 15);
+            card.Strength = MakeTrade(root, -7f, UiFactory.Mint, 0f, out card.StrengthArrow);
+            card.Weakness = MakeTrade(root, -50f, new Color(1f, 0.66f, 0.55f), 180f, out card.WeaknessArrow);
             card.Button = UiFactory.MakeClickable(card.Back, () => Press(index));
             card.Focus = card.Back.gameObject.AddComponent<FocusStyle>();
             return card;
         }
 
-        int PageCount => Mathf.Max(1, (items.Count + CardCount - 1) / CardCount);
+        /// <summary>One line of a deck's trade: what it is good at, or what that costs.</summary>
+        static Text MakeTrade(Transform root, float y, Color color, float angle, out Image arrow)
+        {
+            var topLeft = new Vector2(0, 1);
+            arrow = UiFactory.MakeIcon("Arrow", root, UiFactory.ArrowSprite, color);
+            UiFactory.Place(arrow.rectTransform, topLeft, new Vector2(370, y - 7f), new Vector2(26, 26));
+            // Turned about its middle, so it stays where it was put.
+            arrow.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            arrow.rectTransform.anchoredPosition = new Vector2(383, y - 20f);
+            arrow.rectTransform.localEulerAngles = new Vector3(0, 0, angle);
+            Text text = UiFactory.MakeText("Trade", root, "", 22, color, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Place(text.rectTransform, topLeft, new Vector2(406, y), new Vector2(388, 41));
+            return UiFactory.Fit(text, 13);
+        }
+
+        /// <summary>Decks are compared one under another, full width; everything else is two to a row.</summary>
+        bool Wide => tabs != null && tabs.Current == (int)ShopCategory.Shape;
+        int PerPage => Wide ? WideCount : CardCount;
+        int Columns => Wide ? 1 : 2;
+
+        void Arrange()
+        {
+            var topLeft = new Vector2(0, 1);
+            bool wide = Wide;
+            for (int i = 0; i < CardCount; i++)
+            {
+                Card card = cards[i];
+                if (wide) UiFactory.Place(card.Back.rectTransform, topLeft, new Vector2(34, -174 - i * 106), new Vector2(812, 99));
+                else UiFactory.Place(card.Back.rectTransform, topLeft, new Vector2(34 + i % 2 * 409, -176 - i / 2 * 132), new Vector2(401, 124));
+                float tile = wide ? 78f : 90f;
+                card.Tile.rectTransform.sizeDelta = new Vector2(tile, tile);
+                card.Title.rectTransform.sizeDelta = new Vector2(wide ? 236f : 264f, 38f);
+                card.Strength.gameObject.SetActive(wide);
+                card.Weakness.gameObject.SetActive(wide);
+                card.StrengthArrow.gameObject.SetActive(wide);
+                card.WeaknessArrow.gameObject.SetActive(wide);
+            }
+        }
+
+        /// <summary>
+        /// Reads "strength but cost", "Strength: a. Cost: b", two sentences, or two lines. Anything else is all strength.
+        /// </summary>
+        internal static void SplitTrade(string text, out string strength, out string cost)
+        {
+            text = (text ?? "").Trim();
+            int at = -1, skip = 0;
+            foreach (string mark in new[] { "\n", "Cost:", ", but ", " but ", "; ", ". " })
+            {
+                at = text.IndexOf(mark, StringComparison.OrdinalIgnoreCase);
+                skip = mark.Length;
+                if (at > 0) break;
+            }
+            strength = Tidy(at > 0 ? text.Substring(0, at) : text);
+            cost = at > 0 ? Tidy(text.Substring(at + skip)) : "";
+        }
+
+        static string Tidy(string part)
+        {
+            part = part.Trim();
+            foreach (string label in new[] { "Strength:", "Cost:" })
+                if (part.StartsWith(label, StringComparison.OrdinalIgnoreCase)) part = part.Substring(label.Length);
+            part = part.Trim(' ', '.', ',', ';');
+            return part.Length > 0 ? char.ToUpperInvariant(part[0]) + part.Substring(1) : "";
+        }
+
+        int PageCount => Mathf.Max(1, (items.Count + PerPage - 1) / PerPage);
 
         void Turn(int step)
         {
@@ -117,8 +184,8 @@ namespace GravityDebt.UI
 
         ShopItem ItemAt(int card)
         {
-            int at = page * CardCount + card;
-            return card >= 0 && at < items.Count ? items[at] : null;
+            int at = page * PerPage + card;
+            return card >= 0 && card < PerPage && at < items.Count ? items[at] : null;
         }
 
         // ---- Showing ----
@@ -133,6 +200,7 @@ namespace GravityDebt.UI
                     if (all[i] != null && all[i].Category == category) items.Add(all[i]);
             page = Mathf.Clamp(page, 0, PageCount - 1);
 
+            Arrange();
             int visible = 0;
             for (int i = 0; i < CardCount; i++)
             {
@@ -159,15 +227,17 @@ namespace GravityDebt.UI
         void LinkCards(int visible, bool turning)
         {
             Selectable tab = tabs?.Active;
+            int columns = Columns, lastRow = (visible - 1) / columns;
             for (int i = 0; i < visible; i++)
             {
-                Selectable below = i + 2 < visible ? cards[i + 2].Button : i / 2 < (visible - 1) / 2 ? cards[visible - 1].Button
-                    : i % 2 == 1 && turning ? next : (Selectable)back;
-                UiFactory.Link(cards[i].Button, i >= 2 ? cards[i - 2].Button : tab, below,
-                    i % 2 == 1 ? cards[i - 1].Button : null, i % 2 == 0 && i + 1 < visible ? cards[i + 1].Button : null);
+                int column = i % columns;
+                Selectable below = i + columns < visible ? cards[i + columns].Button : i / columns < lastRow ? cards[visible - 1].Button
+                    : column == 1 && turning ? next : (Selectable)back;
+                UiFactory.Link(cards[i].Button, i >= columns ? cards[i - columns].Button : tab, below,
+                    column > 0 ? cards[i - 1].Button : null, column + 1 < columns && i + 1 < visible ? cards[i + 1].Button : null);
             }
             Selectable last = visible > 0 ? cards[visible - 1].Button : tab;
-            Selectable lastLeft = visible > 0 ? cards[(visible - 1) / 2 * 2].Button : tab;
+            Selectable lastLeft = visible > 0 ? cards[lastRow * columns].Button : tab;
             UiFactory.Link(back, lastLeft, null, turning ? next : null, turning ? previous : null);
             UiFactory.Link(previous, last, null, back, next);
             UiFactory.Link(next, last, null, previous, back);
@@ -210,6 +280,14 @@ namespace GravityDebt.UI
             }
 
             card.Title.text = item.Title ?? "";
+            if (item.Category == ShopCategory.Shape)
+            {
+                SplitTrade(item.Description, out string strength, out string cost);
+                card.Strength.text = strength;
+                card.Weakness.text = cost;
+                card.StrengthArrow.enabled = strength.Length > 0;
+                card.WeaknessArrow.enabled = cost.Length > 0;
+            }
             int levels = !IsLook(item) && item.MaxLevel > 1 ? Mathf.Min(item.MaxLevel, MaxPips) : 0;
             // More levels than pips: each pip then stands for a share of them.
             int filled = levels == 0 ? 0 : item.MaxLevel <= MaxPips ? item.Level : Mathf.FloorToInt((float)item.Level / item.MaxLevel * MaxPips);
@@ -221,7 +299,9 @@ namespace GravityDebt.UI
 
             bool finished = Finished(item), worn = IsLook(item) && item.Equipped, affordable = shop.BankedCoins >= item.Cost;
             card.Coin.enabled = !finished;
-            card.State.rectTransform.anchoredPosition = new Vector2(finished ? 120 : 154, -76);
+            float stateY = Wide ? -53f : -76f;
+            card.Coin.rectTransform.anchoredPosition = new Vector2(120, stateY - 2f);
+            card.State.rectTransform.anchoredPosition = new Vector2(finished ? 120 : 154, stateY);
             card.State.text = worn ? "EQUIPPED" : finished ? (IsLook(item) ? "OWNED" : "MAXED OUT") : Hud.Format(item.Cost);
             card.State.color = finished ? UiFactory.Mint : affordable ? UiFactory.Gold : UiFactory.Alarm;
             card.Coin.color = affordable ? UiFactory.Gold : UiFactory.Alarm;

@@ -26,6 +26,7 @@ namespace GravityDebt.Run
         const int NearMissPoints = 60;
 
         readonly HashSet<string> variety = new HashSet<string>();
+        ChallengeBoard challenges;
         List<Upgrade> offered = new List<Upgrade>();
         float bailGraceLeft, districtTime, earnedSeconds, coinFraction;
         int bails;
@@ -33,6 +34,8 @@ namespace GravityDebt.Run
 
         public RunState State { get; } = new RunState();
         public ComboTracker Combo { get; }
+        /// <summary>Bests and recap, always up to date.</summary>
+        public RunLog Log { get; private set; } = new RunLog(null);
 
         /// <summary>A short line for the player when an upgrade does something they might miss.</summary>
         public event Action<string> Notice;
@@ -42,12 +45,14 @@ namespace GravityDebt.Run
         public static bool IsEarnedTime(Perk perk) => perk == Perk.NearMissSeconds || perk == Perk.EnemySeconds
             || perk == Perk.GrindSeconds || perk == Perk.CleanSeconds || perk == Perk.CoinSeconds;
 
-        /// <summary>Starts from the menu or from a finished run. Perks are the shop's permanent rule changes.</summary>
-        public bool StartRun(int seed, BoardStats startingStats, PerkSet startingPerks = null)
+        /// <summary>Starts from the menu or from a finished run. Perks are the shop's permanent rule changes; records are
+        /// the bests from before this run, and are not modified.</summary>
+        public bool StartRun(int seed, BoardStats startingStats, PerkSet startingPerks = null, PlayerRecords records = null)
         {
             if (startingStats == null) throw new ArgumentNullException(nameof(startingStats));
             if (State.Phase == RunPhase.Riding || State.Phase == RunPhase.ChoosingUpgrade) return false;
 
+            Log = new RunLog(records);
             State.Seed = seed;
             State.TotalScore = 0;
             State.Coins = 0;
@@ -78,7 +83,11 @@ namespace GravityDebt.Run
             bailGraceLeft = Mathf.Max(0f, bailGraceLeft - deltaTime);
             int tricks = Combo.Tricks;
             Combo.Tick(deltaTime);
-            if (Combo.Tricks == 0) PayCombo(tricks);
+            if (Combo.Tricks == 0 && tricks > 0)
+            {
+                PayCombo(tricks);
+                EndLine();
+            }
 
             LoseTime(deltaTime);
             return true;
@@ -116,7 +125,14 @@ namespace GravityDebt.Run
             if (boosted) percent += perks[Perk.BoosterNextTrickPercent];
             boosted = false;
 
-            AddPoints(Combo.Land(trick, ScoreMultiplier * (1f + percent / 100f)));
+            int points = Combo.Land(trick, ScoreMultiplier * (1f + percent / 100f));
+            Log.AddTrick(new TrickEntry
+            {
+                Name = trick.Name ?? "", BaseScore = Mathf.Max(0, trick.BaseScore), FinalScore = points,
+                Multiplier = Combo.Multiplier, Cleanliness = float.IsNaN(trick.Cleanliness) ? 0f : Mathf.Clamp01(trick.Cleanliness)
+            });
+            AddPoints(points);
+            int line = Log.LineScore, tricks = Combo.Tricks;
 
             if (grind)
             {
@@ -128,6 +144,7 @@ namespace GravityDebt.Run
             if (Combo.Tricks % 10 == 0) Heal(perks.Int(Perk.TenthTrickHealth));
             CountVariety(trick.Name ?? "");
             if (State.Score >= State.ScoreGoal) GainCoins(perks.Int(Perk.AfterGoalCoins));
+            Tell(ChallengeEvent.Landed(trick.Name, kind, clean, tricks, line));
             return true;
         }
 
@@ -142,6 +159,7 @@ namespace GravityDebt.Run
             ScoreBonus(NearMissPoints * (1f + close) * (1f + perks[Perk.NearMissPercent] / 100f));
             GainCoins(perks.Int(Perk.NearMissCoins));
             GainTime(perks[Perk.NearMissSeconds]);
+            Tell(ChallengeEvent.Of(ChallengeEventType.NearMiss, Combo.Tricks));
             return true;
         }
 
@@ -162,6 +180,7 @@ namespace GravityDebt.Run
             Combo.Extend(State.Perks[Perk.BoosterComboSeconds]);
             AddPoints(State.Perks.Int(Perk.BoosterPoints));
             GainCoins(State.Perks.Int(Perk.BoosterCoins));
+            Tell(ChallengeEvent.Of(ChallengeEventType.Booster, Combo.Tricks));
             return true;
         }
 
@@ -179,7 +198,12 @@ namespace GravityDebt.Run
                 keeperUsed = true;
                 if (Combo.Chain > 0) Notice?.Invoke("Combo kept!");
             }
-            else Combo.Drop();
+            else
+            {
+                Combo.Drop();
+                EndLine();
+            }
+            Tell(ChallengeEvent.Of(ChallengeEventType.Bail));
 
             if (State.Stats.Has(Ability.SecondWind) && !secondWindUsed)
             {
@@ -198,6 +222,7 @@ namespace GravityDebt.Run
             GainCoins(amount);
             AddPoints((int)Math.Min(int.MaxValue, (long)amount * State.Perks.Int(Perk.CoinPoints)));
             GainTime(amount * State.Perks[Perk.CoinSeconds]);
+            Tell(ChallengeEvent.Of(ChallengeEventType.Coins, 0, amount));
             return true;
         }
 
@@ -219,6 +244,7 @@ namespace GravityDebt.Run
             }
 
             Combo.Reset();
+            Log.EndLine();
             offered = OfferRoller.Roll(State.Seed, State.Depth, State.Stats, State.Owned, State.Perks.Int(Perk.OfferLuck));
             State.Offers = offered.ConvertAll(u =>
                 u.ToOffer(u.Family.HasValue ? UpgradeCatalog.FamilyCount(u.Family.Value, State.Owned) : 0)).AsReadOnly();
@@ -288,7 +314,30 @@ namespace GravityDebt.Run
                 * (1f - perks[Perk.GoalCutPercent] / 100f);
             State.ScoreGoal = Mathf.RoundToInt(goal / 50f) * 50;
             State.TimeLeft = DepthRules.TimeLimit(depth) * (1f - perks[Perk.ClockCutPercent] / 100f) + perks[Perk.ClockSeconds];
+            challenges = new ChallengeBoard(State.Seed, depth);
+            State.Challenges = challenges.Challenges;
+            Log.EndLine();
+            Log.ReachDistrict(depth);
             State.Phase = RunPhase.Riding;
+        }
+
+        void EndLine()
+        {
+            Log.EndLine();
+            Tell(ChallengeEvent.Of(ChallengeEventType.ComboEnded));
+        }
+
+        /// <summary>Moves the challenges on and pays the ones this completed, once each.</summary>
+        void Tell(ChallengeEvent what)
+        {
+            if (State.Phase != RunPhase.Riding) return;
+            what.Time = districtTime;
+            foreach (var done in challenges.Update(what))
+            {
+                GainCoins(done.Coins);
+                AddPoints(done.Points);
+                Notice?.Invoke("Challenge done: " + done.Challenge.Title + " (" + done.Challenge.Reward + ")");
+            }
         }
 
         void LoseHealth()
@@ -379,6 +428,7 @@ namespace GravityDebt.Run
             if (points <= 0) return;
             State.Score = AddClamped(State.Score, points);
             State.TotalScore = AddClamped(State.TotalScore, points);
+            Log.SetRunScore(State.TotalScore);
         }
 
         void Finish(RunPhase phase)
@@ -386,6 +436,7 @@ namespace GravityDebt.Run
             offered.Clear();
             State.ClearOffers();
             Combo.Reset();
+            Log.EndLine();
             State.Phase = phase;
         }
 

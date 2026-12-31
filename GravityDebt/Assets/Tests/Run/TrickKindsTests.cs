@@ -9,6 +9,8 @@ namespace GravityDebt.Run.Tests
         [TestCase("Varial Kickflip", TrickKind.Flip)]
         [TestCase("Frontside Shove-it", TrickKind.Flip)]
         [TestCase("Frontside 360 Shove-it", TrickKind.Flip)]
+        [TestCase("360 Flip", TrickKind.Flip)]
+        [TestCase("360 360 Flip", TrickKind.Flip | TrickKind.Spin)]
         [TestCase("Crooked Grind", TrickKind.Grind)]
         [TestCase("360 Ollie", TrickKind.Spin)]
         [TestCase("180 Kickflip Indy Grab", TrickKind.Spin | TrickKind.Flip | TrickKind.Grab)]

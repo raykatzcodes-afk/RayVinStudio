@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 
 namespace GravityDebt.UI
 {
-    internal enum UiSound { Move, Confirm, Back, Purchase, Denied, Reveal, Pick }
+    internal enum UiSound { Move, Confirm, Back, Purchase, Denied, Reveal, Pick, Achieved }
 
     /// <summary>Lets screens make a sound without knowing SynthAudio.</summary>
     internal static class UiSignals

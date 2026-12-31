@@ -1,12 +1,13 @@
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace GravityDebt.World
 {
-    public enum Surface { Ground, Edge, Ramp, Accent, Rail, Masonry, Water, Coin, Gate }
+    public enum Surface { Ground, Edge, Ramp, Accent, Rail, Masonry, Water, Coin, Gate, Timber, Glass, Glow }
 
-    /// <summary>One depth's colours and light. Dusk deepens as the run goes on.</summary>
+    /// <summary>One place's colours and light.</summary>
     public sealed class Theme
     {
         public readonly string Name;
@@ -22,67 +23,104 @@ namespace GravityDebt.World
             SunPitch = sunPitch; SunYaw = sunYaw; FogDensity = fogDensity;
         }
 
-        static Color Hex(string hex) => ColorUtility.TryParseHtmlString("#" + hex, out var c) ? c : Color.magenta;
+        static Color Hex(string hex)
+        {
+            int n = int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            return new Color((n >> 16 & 255) / 255f, (n >> 8 & 255) / 255f, (n & 255) / 255f);
+        }
     }
 
-    /// <summary>Themes by depth, and one shared material per theme and surface.</summary>
+    /// <summary>One shared material per theme and surface.</summary>
     public static class Palette
     {
-        static readonly Theme[] Themes =
+        static readonly Dictionary<(Theme, Surface), Material> Cache = new Dictionary<(Theme, Surface), Material>();
+        static Texture2D tintStrip;
+
+        /// <summary>
+        /// Glow (0..1) lights up accents, and only counts the first time a theme's surface is asked for.
+        /// </summary>
+        public static Material MaterialFor(Theme theme, Surface surface, float glow = 0f)
         {
-            new Theme("Apricot Hour",  "8c6a8e", "f2b38a", "ffd3a1", "8d8290", "d9b8a0", "a5748a", "f27f5c", "6f6379", "4f7f94", 38f, -35f, 0.0045f),
-            new Theme("Rose Slate",    "74618f", "e89a94", "ffc2a0", "7d7a8e", "d3a5a2", "8a6a93", "ff8a6b", "645d78", "487a92", 34f, -20f, 0.0050f),
-            new Theme("Copper Haze",   "7a5570", "dd8a63", "ffb274", "84706f", "d79e73", "9a5f5e", "38b0a4", "665058", "3f7c86", 30f, 25f, 0.0055f),
-            new Theme("Plum Lantern",  "523f78", "c76f8f", "ff9f8c", "6a6284", "b98aa8", "7a4f8c", "ffc04d", "4f4570", "3d6c94", 28f, 40f, 0.0055f),
-            new Theme("Teal Ember",    "2f5068", "d68468", "ffab7d", "566c78", "a9b0a4", "3f7580", "ff7a4a", "405662", "2f8a92", 26f, -50f, 0.0060f),
-            new Theme("Violet Tide",   "3a3270", "a767b0", "e6a0ff", "585483", "9f8cc4", "604a9c", "5fe0c8", "423c6b", "3b62a8", 26f, 60f, 0.0060f),
-            new Theme("Last Ochre",    "33324f", "b87848", "ffb765", "55525f", "b59468", "76553f", "e8508a", "3f3d50", "2f5f7c", 24f, -65f, 0.0065f),
-            new Theme("Owed Night",    "1b2148", "6f5aa0", "b7b4ff", "444a70", "8186b8", "4a4488", "ffb03a", "2d3158", "2a5f9e", 32f, 15f, 0.0065f)
-        };
+            if (Cache.TryGetValue((theme, surface), out var cached) && cached != null) return cached;
 
-        static readonly Dictionary<int, Material> Cache = new Dictionary<int, Material>();
-
-        public static Theme ForDepth(int depth) => Themes[Index(depth)];
-        static int Index(int depth) => Mathf.Clamp(depth, 1, Themes.Length) - 1;
-
-        public static Material MaterialFor(int depth, Surface surface)
-        {
-            int key = Index(depth) * 100 + (int)surface;
-            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
-
-            var theme = ForDepth(depth);
             Color colour = ColourOf(theme, surface);
             var material = new Material(FindShader()) { name = theme.Name + " " + surface, hideFlags = HideFlags.DontSave };
             Set(material, "_Color", colour);
             Set(material, "_BaseColor", colour);
-            float gloss = surface == Surface.Water ? 0.85f : surface == Surface.Rail || surface == Surface.Coin ? 0.6f : 0.08f;
+            if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", TintStrip());
+            if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", TintStrip());
+            float gloss = surface == Surface.Water || surface == Surface.Glass ? 0.8f
+                : surface == Surface.Rail || surface == Surface.Coin ? 0.55f : 0.03f;
             Set(material, "_Glossiness", gloss);
             Set(material, "_Smoothness", gloss);
-            Set(material, "_Metallic", surface == Surface.Rail ? 0.5f : 0f);
-            if ((surface == Surface.Coin || surface == Surface.Gate) && material.HasProperty("_EmissionColor"))
+            Set(material, "_Metallic", surface == Surface.Rail ? 0.35f : 0f);
+
+            float shine = surface == Surface.Glow ? 0.9f
+                : surface == Surface.Coin || surface == Surface.Gate ? 0.45f
+                : surface == Surface.Accent ? 0.7f * glow : surface == Surface.Rail || surface == Surface.Glass ? 0.25f * glow : 0f;
+            if (shine > 0f && material.HasProperty("_EmissionColor"))
             {
                 material.EnableKeyword("_EMISSION");
                 material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
-                material.SetColor("_EmissionColor", colour * 0.6f);
+                material.SetColor("_EmissionColor", colour * shine);
             }
-            Cache[key] = material;
+            Cache[(theme, surface)] = material;
             return material;
         }
 
-        static Color ColourOf(Theme t, Surface surface)
+        /// <summary>Destroys the materials of every other theme. Call once nothing on screen uses them.</summary>
+        public static void KeepOnly(Theme theme)
+        {
+            var old = new List<(Theme, Surface)>();
+            foreach (var pair in Cache)
+            {
+                if (pair.Key.Item1 == theme) continue;
+                old.Add(pair.Key);
+                if (pair.Value == null) continue;
+                if (Application.isPlaying) Object.Destroy(pair.Value);
+                else Object.DestroyImmediate(pair.Value);
+            }
+            foreach (var key in old) Cache.Remove(key);
+        }
+
+        public static int CachedCount => Cache.Count;
+
+        public static Color ColourOf(Theme t, Surface surface)
         {
             switch (surface)
             {
                 case Surface.Edge: return t.Edge;
                 case Surface.Ramp: return t.Ramp;
                 case Surface.Accent: return t.Accent;
-                case Surface.Rail: return Color.Lerp(t.Horizon, Color.white, 0.35f);
+                case Surface.Rail: return Color.Lerp(t.Accent, Color.white, 0.55f);     // must stand out on any ground
                 case Surface.Masonry: return t.Masonry;
                 case Surface.Water: return t.Water;
                 case Surface.Coin: return new Color(1f, 0.8f, 0.3f);
                 case Surface.Gate: return Color.Lerp(t.Accent, Color.white, 0.2f);
+                case Surface.Timber: return Color.Lerp(new Color(0.55f, 0.37f, 0.22f), t.Edge, 0.22f);
+                case Surface.Glass: return Color.Lerp(t.Water, Color.white, 0.35f);
+                case Surface.Glow: return Color.Lerp(t.Accent, Color.white, 0.1f);
                 default: return t.Ground;
             }
+        }
+
+        /// <summary>A row of near-white shades. Each facet's UV picks one, which works with any lit shader.</summary>
+        static Texture2D TintStrip()
+        {
+            if (tintStrip != null) return tintStrip;
+            const int n = MeshBuilder.Tints;
+            tintStrip = new Texture2D(n, 1, TextureFormat.RGBA32, false)
+            { name = "Facet Tints", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            var pixels = new Color[n];
+            for (int i = 0; i < n; i++)
+            {
+                float k = i / (n - 1f), light = Mathf.Lerp(0.76f, 1f, k);
+                // Dark facets lean cool, light ones warm.
+                pixels[i] = new Color(light, light * 0.99f, light * Mathf.Lerp(1.03f, 0.95f, k), 1f);
+            }
+            tintStrip.SetPixels(pixels);
+            tintStrip.Apply(false, true);
+            return tintStrip;
         }
 
         static Shader FindShader()

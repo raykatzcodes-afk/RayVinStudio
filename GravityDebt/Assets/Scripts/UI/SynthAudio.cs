@@ -243,6 +243,10 @@ namespace GravityDebt.UI
                     menu.PlayOneShot(confirm, 0.35f * EffectsLevel);
                     break;
                 case UiSound.Purchase: menu.PlayOneShot(purchase, 0.55f * EffectsLevel); break;
+                case UiSound.Achieved:
+                    menu.pitch = 1.19f;
+                    menu.PlayOneShot(purchase, 0.5f * EffectsLevel);
+                    break;
                 case UiSound.Denied: menu.PlayOneShot(locked, 0.45f * EffectsLevel); break;
             }
         }

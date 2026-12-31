@@ -126,74 +126,101 @@ namespace GravityDebt.UI
         }
     }
 
-    /// <summary>Tricks in a row, what they multiply by, and how long is left to land the next.</summary>
+    /// <summary>
+    /// Tricks in a row, what they multiply by, what one more would make it, and how long is left to land it.
+    /// </summary>
     internal sealed class ComboMeter
     {
-        const float Width = 420f;
-        static readonly string[] multipliers = new string[1000];
+        const float Width = 460f, LowFraction = 0.35f;
 
         readonly GameObject root;
         readonly RectTransform multiplierRect;
-        readonly Text chainText, multiplierText;
+        readonly Text chainText, multiplierText, nextText, saveText;
         readonly Image timer;
-        int shownChain, shownTenths;
-        float fullTime, lastTime, punch;
+        int shownChain;
+        float shownMultiplier, shownNext, punch, lowFor;
+        // Learned from the last landing, because Core gives the multiplier now but not the one to come. Negative: not known yet.
+        float step = -1f;
 
         public ComboMeter(Transform parent)
         {
+            var topLeft = new Vector2(0, 1);
             RectTransform rect = UiFactory.NewRect("Combo", parent);
-            UiFactory.Place(rect, new Vector2(0.5f, 0), new Vector2(0, 28), new Vector2(Width, 60));
+            UiFactory.Place(rect, new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(Width, 92));
             root = rect.gameObject;
-            chainText = UiFactory.Outlined(UiFactory.MakeText("Chain", rect, "", 36, UiFactory.Paper, TextAnchor.MiddleRight, FontStyle.Bold));
-            UiFactory.Place(chainText.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(80, 42));
+            chainText = UiFactory.Outlined(UiFactory.MakeText("Chain", rect, "", 38, UiFactory.Paper, TextAnchor.MiddleRight, FontStyle.Bold));
+            UiFactory.Place(chainText.rectTransform, topLeft, Vector2.zero, new Vector2(80, 44));
             Text word = UiFactory.Outlined(UiFactory.MakeText("Word", rect, "IN A ROW", 24, UiFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Bold));
-            UiFactory.Place(word.rectTransform, new Vector2(0, 1), new Vector2(92, -4), new Vector2(150, 36));
+            UiFactory.Place(word.rectTransform, topLeft, new Vector2(92, -5), new Vector2(150, 36));
             multiplierText = UiFactory.Outlined(UiFactory.MakeText("Multiplier", rect, "", 46, UiFactory.Gold, TextAnchor.MiddleRight, FontStyle.BoldAndItalic), 3f);
             multiplierRect = multiplierText.rectTransform;
-            UiFactory.Place(multiplierRect, new Vector2(1, 1), new Vector2(0, 6), new Vector2(170, 50));
+            UiFactory.Place(multiplierRect, new Vector2(1, 1), new Vector2(0, 4), new Vector2(200, 50));
             timer = UiFactory.MakeBar("Timer", rect, UiFactory.Gold, out RectTransform track);
-            UiFactory.Place(track, new Vector2(0.5f, 0), Vector2.zero, new Vector2(Width, 10));
+            UiFactory.Place(track, topLeft, new Vector2(0, -50), new Vector2(Width, 13));
+            nextText = UiFactory.Outlined(UiFactory.MakeText("Next", rect, "", 20, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold), 2f);
+            UiFactory.Place(nextText.rectTransform, topLeft, new Vector2(0, -65), new Vector2(Width, 27));
+            saveText = UiFactory.Outlined(UiFactory.MakeText("Save", rect, "LAND ONE NOW!", 24, UiFactory.Alarm, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 2f);
+            UiFactory.Place(saveText.rectTransform, topLeft, new Vector2(0, -65), new Vector2(Width, 27));
             Clear();
         }
 
         public void Clear()
         {
-            shownChain = shownTenths = int.MinValue;
-            fullTime = lastTime = punch = 0f;
+            Forget();
             root.SetActive(false);
+        }
+
+        void Forget()
+        {
+            shownChain = 0;
+            shownMultiplier = shownNext = -1f;
+            punch = lowFor = 0f;
         }
 
         public void Tick(IRunDirector director, float dt)
         {
             int chain = director.ComboChain;
-            float left = director.ComboTimeLeft;
+            float left = director.ComboTimeLeft, full = director.ComboTimeMax;
             bool visible = chain > 0 && left > 0f;
             if (root.activeSelf != visible)
             {
                 root.SetActive(visible);
-                if (!visible) { fullTime = 0f; shownChain = int.MinValue; }
+                if (!visible) Forget();
             }
             if (!visible) return;
 
+            float multiplier = director.ComboMultiplier;
             if (chain != shownChain)
             {
-                if (chain > shownChain) punch = 1f;
+                if (chain > shownChain)
+                {
+                    punch = 1f;
+                    if (shownChain > 0) step = Mathf.Max(0f, multiplier - shownMultiplier) / (chain - shownChain);
+                }
                 shownChain = chain;
                 chainText.text = Hud.Format(chain);
+                shownNext = -1f;
             }
-            // Core does not say how long the window is, so the longest time seen since it was refilled counts as full.
-            if (left > lastTime + 0.05f || fullTime <= 0f) fullTime = left;
-            lastTime = left;
-            float fraction = left / fullTime;
-            UiFactory.SetBar(timer, fraction);
-            timer.color = fraction < 0.3f ? UiFactory.Alarm : UiFactory.Gold;
-
-            int tenths = Mathf.Clamp(Mathf.RoundToInt(director.ComboMultiplier * 10f), 0, multipliers.Length - 1);
-            if (tenths != shownTenths)
+            if (multiplier != shownMultiplier)
             {
-                shownTenths = tenths;
-                multiplierText.text = multipliers[tenths] ?? (multipliers[tenths] = "x" + tenths / 10 + "." + tenths % 10);
+                shownMultiplier = multiplier;
+                multiplierText.text = Hud.Times(multiplier);
+                shownNext = -1f;
             }
+            if (shownNext < 0f)
+            {
+                shownNext = multiplier + Mathf.Max(0f, step);
+                nextText.text = step < 0f ? "ONE MORE RAISES IT" : step < 0.005f ? "AS HIGH AS IT GOES" : Hud.NextTimes(shownNext);
+            }
+
+            float fraction = full > 0f ? Mathf.Clamp01(left / full) : 1f;
+            UiFactory.SetBar(timer, fraction);
+            bool low = fraction < LowFraction;
+            lowFor = low ? lowFor + dt : 0f;
+            timer.color = low ? UiFactory.Alarm : UiFactory.Gold;
+            nextText.enabled = !low;
+            saveText.enabled = low && Mathf.Repeat(lowFor, 0.3f) < 0.2f;
+
             if (punch <= 0f) return;
             punch = Mathf.Max(0f, punch - dt * 5f);
             float scale = 1f + 0.35f * punch;

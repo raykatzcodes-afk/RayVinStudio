@@ -39,6 +39,12 @@ namespace GravityDebt.Run
         public int ComboChain => logic.Combo.Chain;
         public float ComboMultiplier => logic.Combo.Multiplier;
         public float ComboTimeLeft => logic.Combo.TimeLeft;
+        public float ComboTimeMax => logic.Combo.TimeMax;
+        /// <summary>The saved bests, raised at once by the run in progress. For reading only.</summary>
+        public PlayerRecords Records => InRun(Phase) ? logic.Log.Records : Meta.Records;
+        /// <summary>Never null, but its BestTrick is null until a trick lands. Kept until the next run starts.</summary>
+        public RunRecap Recap => logic.Log.Recap;
+        public IReadOnlyList<Challenge> Challenges => logic.State.Challenges;
 
         /// <summary>Loads the save on first use. Give Rider.SetStyle its Style, and again whenever it changes.</summary>
         public Shop Shop
@@ -49,6 +55,17 @@ namespace GravityDebt.Run
                 return shop;
             }
         }
+
+        MetaProgress Meta
+        {
+            get
+            {
+                if (meta == null) UseSave(MetaStore.Default());
+                return meta;
+            }
+        }
+
+        static bool InRun(RunPhase phase) => phase == RunPhase.Riding || phase == RunPhase.ChoosingUpgrade;
 
         /// <summary>Plays from another save file. For tests, before anything reads Shop.</summary>
         public void UseSave(MetaStore other)
@@ -81,8 +98,7 @@ namespace GravityDebt.Run
 
         public void StartRun(int seed)
         {
-            if (shop == null) UseSave(MetaStore.Default());
-            if (logic.StartRun(seed, meta.StartingStats(), meta.StartingPerks())) AnnounceDistrict();
+            if (logic.StartRun(seed, Meta.StartingStats(), Meta.StartingPerks(), Meta.Records)) AnnounceDistrict();
         }
 
         public void ChooseUpgrade(int index)
@@ -149,8 +165,7 @@ namespace GravityDebt.Run
         void AnnouncePhase(RunPhase before)
         {
             if (Phase == before) return;
-            bool wasInRun = before == RunPhase.Riding || before == RunPhase.ChoosingUpgrade;
-            if (wasInRun && Phase != RunPhase.ChoosingUpgrade) Shop.Bank(Coins);
+            if (InRun(before) && !InRun(Phase)) Shop.FinishRun(Coins, logic.Log.Records);
             GameEvents.RaisePhaseChanged(Phase);
         }
     }

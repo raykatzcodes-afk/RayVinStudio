@@ -28,7 +28,7 @@ namespace GravityDebt.Run
             foreach (var look in BoardLooks.All)
                 items.Add(new ShopItem
                 {
-                    Id = look.Id, Title = look.Title, Description = "Changes how your board looks.",
+                    Id = look.Id, Title = look.Title, Description = look.Description,
                     Category = look.Category, Swatch = look.Color, Value = look.Value
                 });
             Refresh();
@@ -55,7 +55,14 @@ namespace GravityDebt.Run
         /// <summary>Only for owned looks; upgrades always count.</summary>
         public bool Equip(string id) => Commit(meta.TryEquip(id));
 
-        /// <summary>Pays a run's coins in.</summary>
+        /// <summary>Banks a run's coins and keeps its bests, saving once.</summary>
+        internal void FinishRun(int coins, PlayerRecords records)
+        {
+            meta.Records = records;
+            if (coins > 0) Bank(coins);
+            else save?.Invoke(meta);
+        }
+
         internal void Bank(int coins)
         {
             if (coins <= 0) return;
