@@ -1,0 +1,6 @@
+{
+  "name": "GravityDebt.Board",
+  "rootNamespace": "GravityDebt.Board",
+  "references": ["GravityDebt.Core", "Unity.InputSystem"],
+  "autoReferenced": true
+}
