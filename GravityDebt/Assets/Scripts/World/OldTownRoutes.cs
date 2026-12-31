@@ -20,26 +20,25 @@ namespace GravityDebt.World
             int built = 0;
             foreach (var module in plan.Modules)
             {
-                if (module.IsHub || module.Length < 56f || module.Kind == ModuleKind.Spawn || module.Kind == ModuleKind.Exit) continue;
+                if (module.IsHub || module.Length < 44f || module.Kind == ModuleKind.Spawn || module.Kind == ModuleKind.Exit) continue;
                 if (!HasGentleStreetGrade(module)) continue;
-                module.Strips.Add(Branch(module, Side, Height, true));
-                module.Strips.Add(Branch(module, -Side, -Height * 0.82f, false));
-                float z = module.Length * 0.34f;
-                for (int i = 0; i < 7; i++)
-                {
-                    float at = z + i * 2.8f;
-                    module.Coins.Add(new Vector3(module.Strips[1].Centre.At(at), module.HeightAt(at) + Height + 1.5f, at));
-                }
+                AddBranches(module);
                 built++;
             }
-            if (built == 0) AddToLongest(module: Longest(plan));
+            while (built < 2)
+            {
+                RouteModule next = LongestUnbranched(plan);
+                if (next == null) break;
+                AddBranches(next); built++;
+            }
         }
 
-        static RouteModule Longest(DistrictPlan plan)
+        static RouteModule LongestUnbranched(DistrictPlan plan)
         {
             RouteModule best = null;
             foreach (var module in plan.Modules)
-                if (!module.IsHub && module.Kind != ModuleKind.Spawn && module.Kind != ModuleKind.Exit && (best == null || module.Length > best.Length)) best = module;
+                if (!module.IsHub && module.Strips.Count == 1 && module.Length >= 44f && HasGentleStreetGrade(module)
+                    && module.Kind != ModuleKind.Spawn && module.Kind != ModuleKind.Exit && (best == null || module.Length > best.Length)) best = module;
             return best;
         }
 
@@ -50,11 +49,16 @@ namespace GravityDebt.World
             return true;
         }
 
-        static void AddToLongest(RouteModule module)
+        static void AddBranches(RouteModule module)
         {
-            if (module == null || module.Length < 56f) return;
             module.Strips.Add(Branch(module, Side, Height, true));
             module.Strips.Add(Branch(module, -Side, -Height * 0.82f, false));
+            float z = module.Length * 0.34f;
+            for (int i = 0; i < 7; i++)
+            {
+                float at = z + i * 2.8f;
+                module.Coins.Add(new Vector3(module.Strips[1].Centre.At(at), module.HeightAt(at) + Height + 1.5f, at));
+            }
         }
 
         static Strip Branch(RouteModule module, float side, float elevation, bool roof)

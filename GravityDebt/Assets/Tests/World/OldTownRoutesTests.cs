@@ -47,7 +47,7 @@ namespace GravityDebt.World.Tests
                         Assert.IsTrue(route.Covers(0f, module.Length));
                     }
                 }
-                Assert.GreaterOrEqual(branches, 1, $"seed {seed}");
+                Assert.GreaterOrEqual(branches, 2, $"seed {seed}: expected two separate up-route shortcuts");
             }
         }
 
