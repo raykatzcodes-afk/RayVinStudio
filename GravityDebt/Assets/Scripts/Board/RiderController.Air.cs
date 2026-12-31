@@ -41,7 +41,7 @@ namespace GravityDebt.Board
             Vector3 n = groundNormal;
             Vector3 direction = n.y < Tuning.VertNormalY ? Vector3.up : Vector3.Slerp(n, Vector3.up, 0.5f);
             Vector3 rolling = Vector3.ProjectOnPlane(velocity, n);
-            velocity = rolling + direction * PopMath.Speed(stats[StatId.PopSpeed], flick.Strength, Tuning);
+            velocity = rolling + direction * PopMath.Speed(ride[StatId.PopSpeed], flick.Strength, Tuning);
             BeginAir(true, flick);
             takeoffFall = Mathf.Min(0f, rolling.y);
         }
@@ -121,7 +121,7 @@ namespace GravityDebt.Board
             if (SlowFalling && !gliding) velocity.y = Mathf.Max(velocity.y, Mathf.Min(-Tuning.SlowFallSpeed, velocity.y + 30f * dt));
             if (gliding)
             {
-                velocity += GlideModel.Acceleration(velocity, command.Steer, command.Lean, stats[StatId.GlideLift],
+                velocity += GlideModel.Acceleration(velocity, command.Steer, command.Lean, ride[StatId.GlideLift],
                     Gravity.magnitude, Tuning.Glide) * dt;
             }
             else if (!vertAir)
@@ -129,7 +129,7 @@ namespace GravityDebt.Board
                 Vector3 course = Vector3.ProjectOnPlane(velocity, Vector3.up);
                 if (course.sqrMagnitude < 1f) course = Vector3.ProjectOnPlane(Nose * facing, Vector3.up);
                 Vector3 side = Vector3.Cross(Vector3.up, course).normalized;
-                velocity += side * (command.Steer * stats[StatId.AirControl] * dt);
+                velocity += side * (command.Steer * ride[StatId.AirControl] * dt);
                 PullTowardRail(dt);
             }
             ApplyBoost((Nose * facing + Vector3.up * Tuning.BoostAirLift).normalized, dt);
@@ -263,7 +263,7 @@ namespace GravityDebt.Board
             float wanted = gliding ? 0f : Mathf.Sign(command.Steer) * Mathf.InverseLerp(Tuning.SpinDeadZone, 0.9f, steer);
             bool finishing = timeToLand < help.FinishSpinWithin;
             if (finishing) wanted = 0f;
-            spinRate = Mathf.MoveTowards(spinRate, wanted * stats[StatId.SpinSpeed], Tuning.SpinAcceleration * dt);
+            spinRate = Mathf.MoveTowards(spinRate, wanted * ride[StatId.SpinSpeed], Tuning.SpinAcceleration * dt);
             float yaw = spinRate * dt;
             Vector3 course = Vector3.ProjectOnPlane(velocity, up);
             if (wanted == 0f && course.sqrMagnitude > 4f)
@@ -356,7 +356,7 @@ namespace GravityDebt.Board
                 ImpactSpeed = -Vector3.Dot(velocity, normal),
                 HoldingGrab = heldGrab != GrabType.None
             };
-            LandingVerdict verdict = LandingJudge.Judge(landing, stats[StatId.BailTolerance], help.Landing);
+            LandingVerdict verdict = LandingJudge.Judge(landing, ride[StatId.BailTolerance], help.Landing);
             if (verdict.Grade == LandingGrade.Bail || help.GrabBails && landing.HoldingGrab)
             {
                 Bail();

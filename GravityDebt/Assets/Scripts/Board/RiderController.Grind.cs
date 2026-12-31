@@ -99,7 +99,7 @@ namespace GravityDebt.Board
             Vector3 travel = tangent * railDirection;
             if (command.WantsPop)
             {
-                float pop = PopMath.Speed(stats[StatId.PopSpeed], command.Flick.Strength, Tuning);
+                float pop = PopMath.Speed(ride[StatId.PopSpeed], command.Flick.Strength, Tuning);
                 Vector3 right = Vector3.Cross(Vector3.up, travel).normalized;
                 velocity = travel * grindSpeed;
                 LeaveRail(Vector3.up * pop + right * (command.Steer * 2.5f), command.Flick);
@@ -109,10 +109,10 @@ namespace GravityDebt.Board
             grindTime += dt;
             combo.HoldGrind(dt);
             grindSpeed += Vector3.Dot(Gravity, travel) * dt;
-            grindSpeed -= stats[StatId.GrindFriction] * dt;
+            grindSpeed -= ride[StatId.GrindFriction] * dt;
             if (stats.Has(Ability.GrindRush))
             {
-                if (grindSpeed < stats[StatId.TopSpeed] * 1.4f) grindSpeed += Tuning.GrindRushAcceleration * dt;
+                if (grindSpeed < ride[StatId.TopSpeed] * 1.4f) grindSpeed += Tuning.GrindRushAcceleration * dt;
                 fuel = Mathf.Min(1f, fuel + 0.4f * dt);
             }
             velocity = travel * grindSpeed;

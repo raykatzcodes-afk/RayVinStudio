@@ -18,6 +18,7 @@ namespace GravityDebt.Board
         public float InvertedMinSpeed = 4f;
 
         // Rolling
+        public float RollingDrag = 0.15f;       // m/s^2
         public float AirDrag = 0.0015f;         // 1/m
         public float BrakeDeceleration = 9f;
         public float PushPeriod = 0.7f;
@@ -26,6 +27,7 @@ namespace GravityDebt.Board
         public float CarveLoss = 0.02f;         // speed fraction lost per radian turned
         public float GripToLateralG = 1.8f;     // Grip * this = most sideways m/s^2 a carve can hold
         public float MaxSpeed = 45f;
+        public float SlideFriction = 5.5f;      // m/s^2
         public float SlideGrip = 0.8f;
         public float SlideMaxAngle = 80f;
         public float SlideMinSpeed = 3f;
@@ -96,7 +98,6 @@ namespace GravityDebt.Board
         // Hoverboard
         public float HoverSpring = 70f;         // 1/s^2
         public float HoverDamping = 13f;        // 1/s
-        public float HoverGrip = 0.5f;          // times Grip
         public float HoverGapTime = 0.4f;
         public float HoverGapGravity = 0.3f;
 
@@ -107,21 +108,5 @@ namespace GravityDebt.Board
         public float SafeSpotInterval = 0.75f;
 
         public GlideSettings Glide = new GlideSettings();
-    }
-
-    /// <summary>How each surface rides on wheels, a snowboard or a sandboard. Hovering boards ignore it.</summary>
-    public sealed class SurfaceFeel
-    {
-        public float RollingDrag = 0.15f;       // m/s^2
-        public float Grip = 1f, Push = 1f, CarveLoss = 1f, Brake = 1f;      // multipliers
-        public float SlideFriction = 5.5f;      // m/s^2
-
-        static readonly SurfaceFeel street = new SurfaceFeel();
-        static readonly SurfaceFeel snow = new SurfaceFeel
-        { RollingDrag = 0.04f, Grip = 0.8f, Push = 0.95f, CarveLoss = 0.5f, Brake = 0.8f, SlideFriction = 4f };
-        static readonly SurfaceFeel sand = new SurfaceFeel
-        { RollingDrag = 0.3f, Grip = 0.5f, CarveLoss = 1.4f, Brake = 0.9f, SlideFriction = 5f };
-
-        public static SurfaceFeel For(RideKind kind) => kind == RideKind.Snow ? snow : kind == RideKind.Sand ? sand : street;
     }
 }
