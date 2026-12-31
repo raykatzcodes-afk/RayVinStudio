@@ -13,7 +13,7 @@ namespace GravityDebt.Board.Tests
         static float SmallestPop => PopMath.Speed(BoardStats.Default()[StatId.PopSpeed], 0f, Tuning);
 
         /// <summary>Flat ground, stepped like the rider. Returns how long before landing the flip was caught, or below 0.</summary>
-        static float CaughtBeforeLanding(FlipType type, float popSpeed, float dt, float doubleAt = -1f)
+        static float CaughtBeforeLanding(FlipType type, float popSpeed, float dt, float doubleAt = -1f, float rush = 100f)
         {
             var clock = new FlipClock();
             clock.Start(type, false);
@@ -32,7 +32,7 @@ namespace GravityDebt.Board.Tests
                 }
                 rising -= G * drop * dt;
                 height += rising * dt;
-                if (caught < 0f && clock.Step(dt, left)) caught = time;
+                if (caught < 0f && clock.Step(dt, left, rush)) caught = time;
                 if (height <= 0f) return caught < 0f ? -1f : time - caught;
                 Assert.Less(time, 5f);
             }
@@ -47,6 +47,18 @@ namespace GravityDebt.Board.Tests
                 foreach (float dt in new[] { 0.01f, 0.02f, 0.0333f })
                     Assert.Greater(CaughtBeforeLanding(g.Flip, SmallestPop, dt), 0.04f, g.Flip + " with steps of " + dt);
             }
+        }
+
+        [Test]
+        public void OnStandardAFlipFromThePopLandsAndALateOneDoesNot()
+        {
+            float rush = RideHelp.For(LandingHelp.Standard).FlipRush;
+            foreach (TrickGuide.Gesture g in TrickGuide.Gestures)
+                if (g.Flip != FlipType.None) Assert.Greater(CaughtBeforeLanding(g.Flip, SmallestPop, 0.02f, -1f, rush), 0f, g.Flip.ToString());
+            var late = new FlipClock();
+            late.Start(FlipType.Kickflip, true, 0f);
+            for (float left = 0.14f; left > 0f; left -= 0.02f) late.Step(0.02f, left, rush);
+            Assert.Greater(late.Remaining, 75f);
         }
 
         [Test]

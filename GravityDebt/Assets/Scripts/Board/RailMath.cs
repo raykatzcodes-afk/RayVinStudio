@@ -56,6 +56,42 @@ namespace GravityDebt.Board
             return found;
         }
 
+        /// <summary>The direction along the line with its corners rounded off over a reach either side.</summary>
+        public static Vector3 SmoothTangent(IReadOnlyList<Vector3> points, float along, float reach)
+        {
+            if (!PointAt(points, along, out _, out Vector3 sharp)) return sharp;
+            PointAt(points, along - reach, out Vector3 before, out _);
+            PointAt(points, along + reach, out Vector3 after, out _);
+            Vector3 across = after - before;
+            return across.sqrMagnitude > MinSegment ? across.normalized : sharp;
+        }
+
+        /// <summary>
+        /// Whether this line carries on from the end of another in the direction of travel. Gives the end to start from
+        /// and which way to follow it.
+        /// </summary>
+        public static bool ContinuesFrom(IReadOnlyList<Vector3> points, Vector3 end, Vector3 travel, float reach, out float along, out int direction)
+        {
+            along = 0f;
+            direction = 1;
+            float length = Length(points);
+            if (length < 0.3f) return false;
+            float best = reach;
+            bool found = false;
+            for (int way = 1; way >= -1; way -= 2)
+            {
+                float from = way > 0 ? 0f : length;
+                PointAt(points, from, out Vector3 start, out Vector3 tangent);
+                float gap = Vector3.Distance(start, end);
+                if (gap >= best || Vector3.Dot(tangent * way, travel) < 0.7f) continue;
+                best = gap;
+                along = from;
+                direction = way;
+                found = true;
+            }
+            return found;
+        }
+
         /// <summary>The point a distance along the line, clamped to its ends.</summary>
         public static bool PointAt(IReadOnlyList<Vector3> points, float along, out Vector3 point, out Vector3 tangent)
         {

@@ -19,6 +19,8 @@ namespace GravityDebt.Board
         float sinceFlick = float.MaxValue;  // since the last flick we acted on, for corrections
         bool flickQueued;                   // and whether it went into the queue
         GrabType heldGrab;
+        float takeoffFall;                  // how fast the slope we popped from was already dropping, 0 or below
+        int straightenTo;                   // coming off a slide: 1 turns back nose first, -1 tail first, 0 nothing to do
 
         void ResetAir()
         {
@@ -30,14 +32,18 @@ namespace GravityDebt.Board
             queued = FlipType.None;
             sinceFlick = float.MaxValue;
             heldGrab = GrabType.None;
+            takeoffFall = 0f;
+            straightenTo = 0;
         }
 
         void Pop(Flick flick)
         {
             Vector3 n = groundNormal;
             Vector3 direction = n.y < Tuning.VertNormalY ? Vector3.up : Vector3.Slerp(n, Vector3.up, 0.5f);
-            velocity = Vector3.ProjectOnPlane(velocity, n) + direction * PopMath.Speed(stats[StatId.PopSpeed], flick.Strength, Tuning);
+            Vector3 rolling = Vector3.ProjectOnPlane(velocity, n);
+            velocity = rolling + direction * PopMath.Speed(stats[StatId.PopSpeed], flick.Strength, Tuning);
             BeginAir(true, flick);
+            takeoffFall = Mathf.Min(0f, rolling.y);
         }
 
         void LeaveGround() => BeginAir(false, default);
@@ -78,7 +84,8 @@ namespace GravityDebt.Board
         /// <summary>Downward pull at a vertical speed. Pops hang on the way up and snap back down.</summary>
         Vector3 AirGravity(float rising)
         {
-            if (rising >= 0f) return Gravity;
+            // Against the slope we left: downhill the board already drops, and the ollie is still on its way up.
+            if (rising >= takeoffFall) return Gravity;
             if (SlowFalling) return Gravity * Tuning.SlowFallGravity;
             return popped ? Gravity * Tuning.FallGravity : Gravity;
         }
@@ -130,10 +137,10 @@ namespace GravityDebt.Board
             AlignInAir(gliding, landingSoon, landingNormal, dt);
             float turned = SpinInAir(gliding, dt);
 
-            if (flip.Step(dt, timeToLand)) FinishFlip();
+            if (flip.Step(dt, timeToLand, help.FlipRush)) FinishFlip();
             else if (!flip.Active && queued != FlipType.None)
             {
-                if (FlipClock.Fits(queued, timeToLand)) StartLateFlip(queued);
+                if (HasTimeFor(queued)) StartLateFlip(queued);
                 queued = FlipType.None;
             }
             UpdateGrab(dt);
@@ -172,7 +179,7 @@ namespace GravityDebt.Board
             }
             if (!flip.Active)
             {
-                if (FlipClock.Fits(wanted.Flip, timeToLand)) StartLateFlip(wanted.Flip);
+                if (HasTimeFor(wanted.Flip)) StartLateFlip(wanted.Flip);
             }
             else if (!flip.TryDouble(wanted.Flip, timeToLand))
             {
@@ -191,8 +198,11 @@ namespace GravityDebt.Board
             else if (better == FlipType.None) flip.Clear();
             else if (flip.Active) flip.Replace(better);
             else if (popped && airTime <= RefineWindow) flip.Start(better, false, 0f);
-            else if (FlipClock.Fits(better, timeToLand)) StartLateFlip(better);
+            else if (HasTimeFor(better)) StartLateFlip(better);
         }
+
+        /// <summary>Only the easiest setting protects players from flips they cannot catch.</summary>
+        bool HasTimeFor(FlipType type) => !help.RefusesLateFlips || FlipClock.Fits(type, timeToLand);
 
         void StartLateFlip(FlipType type)
         {
@@ -237,6 +247,18 @@ namespace GravityDebt.Board
         float SpinInAir(bool gliding, float dt)
         {
             Vector3 up = Up;
+            if (straightenTo != 0 && !gliding)
+            {
+                // Off a slide the board swings back the way it came, whatever the balance stick is doing.
+                Vector3 way = Vector3.ProjectOnPlane(velocity, up) * straightenTo;
+                float left = way.sqrMagnitude > 1f ? Vector3.SignedAngle(Nose, way, up) : 0f;
+                float quick = Mathf.Clamp(Mathf.Abs(left) / Mathf.Max(timeToLand - 0.06f, 0.06f), 360f, 900f) * dt;
+                float swing = Mathf.Clamp(left, -quick, quick);
+                if (Mathf.Abs(left) <= quick) straightenTo = 0;
+                spinRate = 0f;
+                rotation = Quaternion.AngleAxis(swing, up) * rotation;
+                return 0f;
+            }
             float steer = Mathf.Abs(command.Steer);
             float wanted = gliding ? 0f : Mathf.Sign(command.Steer) * Mathf.InverseLerp(Tuning.SpinDeadZone, 0.9f, steer);
             bool finishing = timeToLand < help.FinishSpinWithin;
@@ -248,7 +270,7 @@ namespace GravityDebt.Board
             {
                 // Ease toward straight, nose or tail first, whichever is nearer.
                 float off = NearestHalfTurn(Vector3.SignedAngle(Nose, course, up));
-                float rate = help.HeadingRate;
+                float rate = finishing || Mathf.Abs(off) <= help.HeadingReach ? help.HeadingRate : 0f;
                 if (finishing) rate = Mathf.Max(rate, Mathf.Min(Mathf.Abs(off) / Mathf.Max(timeToLand - dt, dt), 900f));
                 if (finishing) yaw = 0f;
                 yaw += Mathf.Clamp(off - yaw, -rate * dt, rate * dt);
@@ -335,7 +357,7 @@ namespace GravityDebt.Board
                 HoldingGrab = heldGrab != GrabType.None
             };
             LandingVerdict verdict = LandingJudge.Judge(landing, stats[StatId.BailTolerance], help.Landing);
-            if (verdict.Grade == LandingGrade.Bail)
+            if (verdict.Grade == LandingGrade.Bail || help.GrabBails && landing.HoldingGrab)
             {
                 Bail();
                 return;

@@ -58,3 +58,8 @@ Chunky, hand-made low-poly fantasy in our own designs, in the spirit of early-20
   track, and a skyline behind it. Never more than a third of the screen as bare floor.
 - **Judged while riding:** screenshots from the chase camera in motion, across many biomes, not from the start.
 - **Original:** own skater, buildings, creatures, places and signs. Nothing recreated from another game or video.
+
+## Falling, rails and ollies
+- Landing help defaults to Standard. Landing sideways, holding a grab into the ground, starting a flip too late to catch or losing balance bails. Relaxed forgives most of it.
+- Grinds round off the corners of a rail and carry on over joints. The board keeps the side it started on, and leaving a slide turns it back the way it came.
+- An ollie reaches the same height above the slope at any speed: the extra falling gravity starts only once the board drops faster than the slope it left.

@@ -29,20 +29,25 @@ namespace GravityDebt.Board
         public float Wobble = 1f;               // times balance instability
         public float RailFlipLimit = 100f;      // degrees of flip that may be left when a grind starts
         public bool FallsOffBalance = true;     // losing balance bails, otherwise the trick just ends
+        public float HeadingReach = 20f;        // only a nose this close to straight is eased straight in the air
+        public float FlipRush = 1f;             // how much faster than natural a flip may turn to beat the ground
+        public bool RefusesLateFlips = false;   // ignore flicks that cannot be caught any more
+        public bool GrabBails = true;           // landing with a hand still on the board
 
         static readonly RideHelp strict = new RideHelp();
         static readonly RideHelp standard = new RideHelp
         {
-            Landing = new LandingLimits { ToleranceScale = 1.3f, HeadingSlack = 30f, FlipSlack = 70f, MaxImpact = 21f },
-            AlignRate = 300f, HeadingRate = 240f, FinishSpinWithin = 0.12f, SettleRate = 250f, WallBailSpeed = 10f,
-            Wobble = 0.8f, RailFlipLimit = 170f
+            Landing = new LandingLimits { ToleranceScale = 1.1f, HeadingSlack = 20f, FlipSlack = 25f, MaxImpact = 19f },
+            AlignRate = 280f, HeadingRate = 240f, SettleRate = 250f, WallBailSpeed = 10f,
+            Wobble = 0.9f, RailFlipLimit = 120f, HeadingReach = 40f, FlipRush = 1.15f
         };
         static readonly RideHelp relaxed = new RideHelp
         {
             // Sideways never bails here: it only costs speed and points.
             Landing = new LandingLimits { ToleranceScale = 1.75f, HeadingSlack = 60f, FlipSlack = 150f, MaxImpact = 27f },
             AlignRate = 480f, HeadingRate = 420f, FinishSpinWithin = 0.22f, SettleRate = 480f, WallBailSpeed = 14f,
-            Wobble = 0.55f, RailFlipLimit = 260f, FallsOffBalance = false
+            Wobble = 0.55f, RailFlipLimit = 260f, FallsOffBalance = false,
+            HeadingReach = 90f, FlipRush = 100f, RefusesLateFlips = true, GrabBails = false
         };
 
         public static RideHelp For(LandingHelp level)

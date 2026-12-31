@@ -10,20 +10,22 @@ namespace GravityDebt.Board
         GrindType grindType;
         float railAlong, railLength, grindSpeed, grindTime, railCooldown, balance, wobbleSeed;
         int railDirection = 1;
+        int grindFacing = 1;    // nose or tail first when the grind began; leaving a slide turns back to it
+        int slideSide = 1;      // which side of the rail the nose points to in a slide
         Vector3 grindDrive;     // velocity plus the pull that holds us on the line
 
         void ResetGrind()
         {
             rail = null;
             railAlong = railLength = grindSpeed = grindTime = railCooldown = balance = 0f;
-            railDirection = 1;
+            railDirection = grindFacing = slideSide = 1;
             grindDrive = Vector3.zero;
         }
 
         bool TryStartGrind()
         {
             railCooldown -= Time.fixedDeltaTime;
-            if (railCooldown > 0f || velocity.y > Tuning.RailMaxRise || flip.Remaining > help.RailFlipLimit || wallRiding) return false;
+            if (railCooldown > 0f || flip.Remaining > help.RailFlipLimit || wallRiding) return false;
 
             IReadOnlyList<GrindRail> rails = GrindRail.Active;
             Vector3 foot = body.position;
@@ -39,6 +41,8 @@ namespace GravityDebt.Board
                 offset.y = 0f;
                 if (offset.magnitude > Tuning.RailSnapRadius) continue;
                 float alongSpeed = Mathf.Abs(Vector3.Dot(velocity, p.Tangent));
+                // Measured against the rail, so a sloping one does not cut an ollie short.
+                if (velocity.y - p.Tangent.y * Vector3.Dot(velocity, p.Tangent) > Tuning.RailMaxRise) continue;
                 if (alongSpeed < Mathf.Max(1f, 0.35f * velocity.magnitude)) continue;
                 bestRail = rails[i];
                 best = p;
@@ -67,7 +71,10 @@ namespace GravityDebt.Board
             float across = LandingJudge.FoldHeading(Vector3.Angle(Nose, travel));
             bool noseOver = Vector3.Dot(Nose * (Vector3.Dot(Nose, travel) >= 0f ? 1f : -1f), right) * from < 0f;
             grindType = TrickNamer.PickGrind(across, noseOver, command.Lean, command.Steer * (from >= 0f ? 1f : -1f));
-            facing = Vector3.Dot(Nose, travel) >= 0f ? 1 : -1;
+            facing = grindFacing = Vector3.Dot(Nose, travel) >= 0f ? 1 : -1;
+            // Decided once: asking again on every step let the board swap ends at bends in the rail.
+            float lean = Vector3.Dot(Nose, right);
+            slideSide = Mathf.Abs(lean) > 0.1f ? (lean > 0f ? 1 : -1) : from >= 0f ? -1 : 1;
 
             state = RiderState.Grinding;
             heldGrab = GrabType.None;
@@ -83,11 +90,12 @@ namespace GravityDebt.Board
 
         void StepGrind(float dt)
         {
-            if (rail == null || !RailMath.PointAt(rail.Points, railAlong, out _, out Vector3 tangent))
+            if (rail == null || railLength <= 0f)
             {
                 LeaveRail(Vector3.zero);
                 return;
             }
+            Vector3 tangent = RailMath.SmoothTangent(rail.Points, railAlong, Tuning.RailCorner);
             Vector3 travel = tangent * railDirection;
             if (command.WantsPop)
             {
@@ -112,7 +120,7 @@ namespace GravityDebt.Board
             grindSpeed = Mathf.Min(Vector3.Dot(velocity, travel), Tuning.MaxSpeed);
             railAlong += railDirection * grindSpeed * dt;
 
-            bool ended = railAlong <= 0f || railAlong >= railLength;
+            bool ended = (railAlong <= 0f || railAlong >= railLength) && !FollowNextRail(travel);
             if (ended || grindSpeed < Tuning.RailMinSpeed)
             {
                 Vector3 side = Vector3.Cross(Vector3.up, travel).normalized;
@@ -122,7 +130,8 @@ namespace GravityDebt.Board
                 return;
             }
 
-            RailMath.PointAt(rail.Points, railAlong, out Vector3 point, out tangent);
+            RailMath.PointAt(rail.Points, railAlong, out Vector3 point, out _);
+            tangent = RailMath.SmoothTangent(rail.Points, railAlong, Tuning.RailCorner);
             travel = tangent * railDirection;
             velocity = travel * grindSpeed;
             Vector3 target = point + Vector3.up * Tuning.RailRideHeight;
@@ -136,11 +145,28 @@ namespace GravityDebt.Board
 
             Vector3 up = Vector3.ProjectOnPlane(Vector3.up, travel);
             up = up.sqrMagnitude > 1e-4f ? up.normalized : Up;
-            Vector3 nose = GrindNose(up, travel);
-            if (Vector3.Dot(nose, Nose) < 0f) nose = -nose;
+            Vector3 nose = GrindNose(up, travel) * (TrickNamer.IsSlide(grindType) ? slideSide : grindFacing);
             rotation = Quaternion.RotateTowards(rotation, Quaternion.LookRotation(nose, up), 540f * dt);
 
             StepBalance(travel, dt);
+        }
+
+        /// <summary>Rails are laid piece by piece. Where the next one starts at the end of this one, the grind goes on.</summary>
+        bool FollowNextRail(Vector3 travel)
+        {
+            float past = railAlong <= 0f ? -railAlong : railAlong - railLength;
+            RailMath.PointAt(rail.Points, railAlong <= 0f ? 0f : railLength, out Vector3 end, out _);
+            IReadOnlyList<GrindRail> rails = GrindRail.Active;
+            for (int i = 0; i < rails.Count; i++)
+            {
+                if (rails[i] == null || !RailMath.ContinuesFrom(rails[i].Points, end, travel, Tuning.RailJoint, out float along, out int direction)) continue;
+                rail = rails[i];
+                railLength = RailMath.Length(rail.Points);
+                railDirection = direction;
+                railAlong = Mathf.Clamp(along + direction * past, 0.001f, railLength - 0.001f);
+                return true;
+            }
+            return false;
         }
 
         Vector3 GrindNose(Vector3 up, Vector3 travel)
@@ -201,9 +227,12 @@ namespace GravityDebt.Board
         void LeaveRail(Vector3 extra, Flick flick = default)
         {
             rail = null;
+            float slope = velocity.y;
             velocity += extra;
             groundNormal = Vector3.up;
             BeginAir(flick.IsPop, flick);   // rolling off leaves a moment for a late pop, like any edge
+            if (flick.IsPop) takeoffFall = Mathf.Min(0f, slope);
+            if (TrickNamer.IsSlide(grindType)) straightenTo = grindFacing;
             railCooldown = Tuning.RailCooldown;
         }
     }

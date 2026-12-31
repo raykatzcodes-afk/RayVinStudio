@@ -71,8 +71,9 @@ namespace GravityDebt.Board
             return true;
         }
 
+        /// <param name="rush">The most times its natural speed the flip may turn to beat the ground.</param>
         /// <returns>True on the step that completes the flip.</returns>
-        public bool Step(float dt, float timeToLand)
+        public bool Step(float dt, float timeToLand, float rush = 100f)
         {
             if (!Active) return false;
             float left = timeToLand - CatchTime;
@@ -80,7 +81,7 @@ namespace GravityDebt.Board
             delay = 0f;
             float natural = 1f / TrickNamer.FlipDuration(Type);
             float needed = (1f - raw) / Mathf.Max(left, dt);
-            raw += Mathf.Min(Mathf.Max(natural, needed), 1f / Shortest(Type)) * dt;
+            raw += Mathf.Min(Mathf.Max(natural, needed), Mathf.Min(natural * rush, Mathf.Max(natural, 1f / Shortest(Type)))) * dt;
             return raw >= 0.9999f;
         }
     }

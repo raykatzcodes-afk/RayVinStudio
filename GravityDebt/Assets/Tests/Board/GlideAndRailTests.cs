@@ -93,6 +93,25 @@ namespace GravityDebt.Board.Tests
         }
 
         [Test]
+        public void CornersAreRoundedAndPiecesJoin()
+        {
+            float worst = 0f;
+            Vector3 last = RailMath.SmoothTangent(Corner, 0f, 0.4f);
+            for (float s = 0.05f; s <= RailMath.Length(Corner); s += 0.05f)
+            {
+                Vector3 now = RailMath.SmoothTangent(Corner, s, 0.4f);
+                worst = Mathf.Max(worst, Vector3.Angle(last, now));
+                last = now;
+            }
+            Assert.Less(worst, 20f, "a right angle must not be taken in one step");
+            var next = new[] { new Vector3(0f, 0f, 9f), new Vector3(0f, 0f, 5.2f) };
+            Assert.IsTrue(RailMath.ContinuesFrom(next, new Vector3(0f, 0f, 5f), Vector3.forward, 0.7f, out float along, out int way));
+            Assert.AreEqual(3.8f, along, 1e-3f);
+            Assert.AreEqual(-1, way);
+            Assert.IsFalse(RailMath.ContinuesFrom(next, new Vector3(0f, 0f, 5f), Vector3.back, 0.7f, out _, out _));
+        }
+
+        [Test]
         public void UnusableLinesAreRejected()
         {
             Assert.IsFalse(RailMath.Closest(null, Vector3.zero, out _));

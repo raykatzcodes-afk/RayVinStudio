@@ -15,7 +15,7 @@ namespace GravityDebt.Core
         /// <summary>0.5 needs a big flick, 1.5 a small one.</summary>
         public static float FlickSensitivity = 1f;
         public static float SteerSensitivity = 1f;
-        public static LandingHelp LandingHelp = LandingHelp.Relaxed;
+        public static LandingHelp LandingHelp = LandingHelp.Standard;
         /// <summary>Goofy swaps which foot leads, and mirrors kickflip and heelflip flicks.</summary>
         public static bool Goofy;
         public static bool Fullscreen = true, VSync = true;
@@ -40,7 +40,7 @@ namespace GravityDebt.Core
             Set("muted", Muted); Set("master", MasterVolume); Set("music", MusicVolume); Set("effects", EffectsVolume);
             Set("fov", FieldOfView); Set("distance", CameraDistance); Set("shake", CameraShake);
             Set("flick", FlickSensitivity); Set("steer", SteerSensitivity);
-            PlayerPrefs.SetInt(Key + "landing", (int)LandingHelp);
+            PlayerPrefs.SetInt(Key + "landing2", (int)LandingHelp);
             Set("goofy", Goofy); Set("fullscreen", Fullscreen); Set("vsync", VSync);
             PlayerPrefs.SetInt(Key + "quality", Quality); Set("guide", ShowTrickGuide);
             PlayerPrefs.Save();
@@ -63,7 +63,7 @@ namespace GravityDebt.Core
             FieldOfView = Get("fov", FieldOfView); CameraDistance = Get("distance", CameraDistance);
             CameraShake = Get("shake", CameraShake);
             FlickSensitivity = Get("flick", FlickSensitivity); SteerSensitivity = Get("steer", SteerSensitivity);
-            LandingHelp = (LandingHelp)Mathf.Clamp(PlayerPrefs.GetInt(Key + "landing", (int)LandingHelp), 0, 2);
+            LandingHelp = (LandingHelp)Mathf.Clamp(PlayerPrefs.GetInt(Key + "landing2", (int)LandingHelp), 0, 2);
             Goofy = Get("goofy", Goofy); Fullscreen = Get("fullscreen", Fullscreen); VSync = Get("vsync", VSync);
             Quality = Mathf.Clamp(PlayerPrefs.GetInt(Key + "quality", Quality), 0, 2);
             ShowTrickGuide = Get("guide", ShowTrickGuide);
@@ -73,7 +73,7 @@ namespace GravityDebt.Core
         {
             Muted = true; MasterVolume = 0.8f; MusicVolume = 0.6f; EffectsVolume = 0.9f;
             FieldOfView = 62f; CameraDistance = 4.6f; CameraShake = true;
-            FlickSensitivity = 1f; SteerSensitivity = 1f; LandingHelp = LandingHelp.Relaxed;
+            FlickSensitivity = 1f; SteerSensitivity = 1f; LandingHelp = LandingHelp.Standard;
             Goofy = false; Fullscreen = true; VSync = true; Quality = 2; ShowTrickGuide = true;
         }
 

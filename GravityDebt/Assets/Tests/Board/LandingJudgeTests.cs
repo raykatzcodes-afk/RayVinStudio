@@ -69,6 +69,17 @@ namespace GravityDebt.Board.Tests
         }
 
         [Test]
+        public void TheStandardRideCanFall()
+        {
+            RideHelp standard = RideHelp.For(LandingHelp.Standard);
+            Assert.IsTrue(standard.GrabBails && standard.FallsOffBalance && !standard.RefusesLateFlips);
+            foreach (var bad in new[] { new LandingInput { HeadingAngle = 80f }, new LandingInput { FlipRemaining = 90f }, new LandingInput { SurfaceAngle = 55f } })
+                Assert.AreEqual(LandingGrade.Bail, LandingJudge.Judge(bad, 40f, standard.Landing).Grade);
+            foreach (var fair in new[] { new LandingInput { HeadingAngle = 35f }, new LandingInput { FlipRemaining = 30f }, new LandingInput { SurfaceAngle = 25f } })
+                Assert.AreNotEqual(LandingGrade.Bail, LandingJudge.Judge(fair, 40f, standard.Landing).Grade);
+        }
+
+        [Test]
         public void HoldingAGrabIsNeverClean()
             => Assert.AreEqual(LandingGrade.Sketchy, Judge(new LandingInput { HoldingGrab = true }).Grade);
 

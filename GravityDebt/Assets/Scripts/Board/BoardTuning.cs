@@ -39,7 +39,7 @@ namespace GravityDebt.Board
         public float FallGravity = 1.35f;       // times gravity on the way down from a pop
         public float PopScale = 1.1f;           // times PopSpeed
         public float MinPop = 0.72f;            // pop share at zero strength; enough air for any single flip
-        public float CoyoteTime = 0.12f;
+        public float CoyoteTime = 0.18f;
         public float PopBuffer = 0.25f;          // no shorter than the quickest flip, so a late flick always does something
         public float VertNormalY = 0.4f;        // steeper launch surfaces send you straight up
         public float VertDrift = 0.35f;         // m/s away from the wall, so you come back onto it
@@ -56,10 +56,12 @@ namespace GravityDebt.Board
         public float RailSnapBelow = 0.35f;
         public float RailPullRadius = 1.3f;     // falling this close to a rail bends the path toward it
         public float RailPull = 14f;            // m/s^2
-        public float RailMaxRise = 1.5f;        // rising faster than this never snaps
+        public float RailMaxRise = 0.5f;        // moving up from the rail faster than this never snaps
         public float RailCooldown = 0.35f;
         public float RailRideHeight = 0.06f;
         public float RailMinSpeed = 0.6f;
+        public float RailCorner = 0.4f;         // metres either side of a bend over which the rider swings round it
+        public float RailJoint = 0.7f;          // rails whose ends are this close carry the grind on
         public float BalanceControl = 3.2f;
         public float BalanceInstability = 0.6f;
         public float BalanceInstabilityGrowth = 0.3f;
