@@ -34,7 +34,6 @@ namespace GravityDebt.World
             light.color = Color.Lerp(theme.Sun, new Color(1f, 0.9f, 0.7f), 0.3f);
             light.intensity = 1.6f;
             light.shadows = LightShadows.Soft;
-            light.shadowResolution = LightShadowResolution.VeryHigh;
             light.shadowStrength = 0.78f;
             light.transform.rotation = Quaternion.Euler(theme.SunPitch, theme.SunYaw, 0f);
             RenderSettings.sun = light;
