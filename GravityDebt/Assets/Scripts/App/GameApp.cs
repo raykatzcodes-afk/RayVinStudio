@@ -92,7 +92,17 @@ namespace GravityDebt.App
             Rider.Respawn(TestPark.Start, Quaternion.identity);
             Rider.InputEnabled = true;
             chase.Snap();
-            tuning.SetNote("TEST PARK    F1 tuning    F2 to the game    Y or R start over    M sound");
+            tuning.SetNote("TEST PARK    F1 tuning    F2 to the game    F3 Old Town    Y or R start over    M sound");
+        }
+
+        /// <summary>Straight to Old Town Heights for testing, on the first district's clock. Development builds and the editor only.</summary>
+        public void RideOldTown(int seed)
+        {
+            LeavePark();
+            if (Director.Phase != RunPhase.Menu) Director.ReturnToMenu();
+            Director.StartRun(seed);
+            BuildDistrict(seed, 2, BoardTier.Skateboard);
+            tuning.SetNote("OLD TOWN, layout " + seed + "    F1 tuning    F2 test park    F3 another layout    M sound");
         }
 
         public void LeavePark()
@@ -125,6 +135,7 @@ namespace GravityDebt.App
             if (Keyboard.current == null) return;
             if (tuning != null && Keyboard.current.f1Key.wasPressedThisFrame) tuning.Toggle();
             if (tuning != null && Keyboard.current.f2Key.wasPressedThisFrame) { if (InPark) LeavePark(); else EnterPark(); }
+            if (tuning != null && Keyboard.current.f3Key.wasPressedThisFrame) RideOldTown(Random.Range(1, 100000));
             if (!Keyboard.current.mKey.wasPressedThisFrame) return;
             GameSettings.Muted = !GameSettings.Muted;
             GameSettings.Apply();
