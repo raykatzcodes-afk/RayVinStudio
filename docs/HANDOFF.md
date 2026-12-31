@@ -91,7 +91,8 @@ foreach ($mode in 'EditMode','PlayMode') {
 }
 ```
 
-EditMode checks the logic. PlayMode rides the real game.
+EditMode checks the logic. PlayMode rides the real game. Both together took 19 minutes in a new folder, 14 of them PlayMode.
+The run can leave a `routes.txt` and a changed `Packages/packages-lock.json` behind. Don't commit those.
 
 **On `main` today, some tests fail already**, all because of Old Town Heights: 2 of 386 EditMode tests (ramps slightly too steep) and 9 of 28 PlayMode tests (its street, roof and canal rides). Anything else that fails is new.
 
