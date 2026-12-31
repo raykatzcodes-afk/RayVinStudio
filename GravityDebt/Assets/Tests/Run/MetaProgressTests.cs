@@ -15,7 +15,7 @@ namespace GravityDebt.Run.Tests
         {
             var meta = new MetaProgress();
             Assert.That(meta.TryBuy(Shoes), Is.False);
-            meta.Bank(60);
+            meta.Bank(50);
             Assert.That(meta.TryBuy(Shoes), Is.True);
             Assert.That(meta.BankedCoins, Is.EqualTo(10));
             Assert.That(meta.TryBuy(Shoes), Is.False);
@@ -51,7 +51,7 @@ namespace GravityDebt.Run.Tests
         public void JsonRoundTrips()
         {
             var meta = new MetaProgress();
-            meta.Bank(75);
+            meta.Bank(65);
             meta.TryBuy(Shoes);
             Assert.That(MetaProgress.TryFromJson(meta.ToJson(), out var loaded), Is.True);
             Assert.That(loaded.BankedCoins, Is.EqualTo(25));

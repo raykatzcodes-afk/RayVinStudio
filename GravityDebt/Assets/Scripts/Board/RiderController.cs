@@ -5,14 +5,13 @@ namespace GravityDebt.Board
 {
     /// <summary>
     /// The rider and board as one rigidbody. The transform sits where the wheels touch (or at hover height), and we own
-    /// rotation and gravity; the physics engine only handles collisions. Ground, air and grind live in partial files.
+    /// rotation and gravity; the physics engine only handles collisions. Ground, air, grind and abilities live in partial files.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed partial class RiderController : MonoBehaviour, IRider
     {
         const int RiderLayer = 2;   // built-in "Ignore Raycast", so our own probes and the camera skip us
         const int WaterLayer = 4;   // built-in "Water"
-        const float NoSpin = 0.1f;
 
         public BoardTuning Tuning = new BoardTuning();
 
@@ -32,6 +31,10 @@ namespace GravityDebt.Board
 
         /// <summary>-1..1 while grinding; the rider falls at either end. 0 otherwise.</summary>
         public float GrindBalance => state == RiderState.Grinding ? balance : 0f;
+        /// <summary>-1..1 during a manual: -1 the tail drags, 1 the nose drops. 0 otherwise.</summary>
+        public float ManualBalance => manual != 0 ? manualBalance : 0f;
+        public bool IsBoosting => boosting && state != RiderState.Bailed;
+        public RideKind RideKind => kind;
 
         Rigidbody body;
         RiderInput input;
@@ -40,6 +43,9 @@ namespace GravityDebt.Board
         BoardStats stats = BoardStats.Default();
         readonly TrickCombo combo = new TrickCombo();
 
+        RideKind kind = RideKind.Street;
+        SurfaceFeel feel = SurfaceFeel.For(RideKind.Street);
+        RideHelp help = RideHelp.For(LandingHelp.Relaxed);
         RiderState state = RiderState.Airborne;
         RiderCommand command;
         Vector3 velocity;
@@ -125,6 +131,7 @@ namespace GravityDebt.Board
             safePosition = position;
             safeRotation = Upright(spawnRotation);
             fuel = 1f;
+            shieldWait = 0f;
             Place(position, safeRotation);
         }
 
@@ -170,6 +177,8 @@ namespace GravityDebt.Board
             ResetGround();
             ResetAir();
             ResetGrind();
+            ResetAbilities();
+            input.Airborne = true;
             input.Clear();
             visual.ResetPose();
         }
@@ -178,6 +187,8 @@ namespace GravityDebt.Board
         {
             float dt = Time.fixedDeltaTime;
             command = input.Consume();
+            help = RideHelp.For(GameSettings.LandingHelp);
+            StepTimers(dt);
             if (state != RiderState.Grinding) velocity = body.linearVelocity;
 
             if (state == RiderState.Bailed)
@@ -191,6 +202,11 @@ namespace GravityDebt.Board
                 Bail();
                 return;
             }
+            if (command.Reset)
+            {
+                Place(safePosition, safeRotation);
+                return;
+            }
 
             int startEpoch = epoch;
             float oldCrouch = crouch;
@@ -199,17 +215,16 @@ namespace GravityDebt.Board
             crouchSpeed = (crouch - oldCrouch) / dt;
             StepFuel(dt);
 
-            Vector3 drive;
             if (state == RiderState.Grounded) StepGround(dt);
             else if (state == RiderState.Grinding) StepGrind(dt);
             else StepAir(dt);
 
             touching = false;
+            input.Airborne = state == RiderState.Airborne || state == RiderState.Gliding;
             if (epoch != startEpoch || state == RiderState.Bailed) return;
 
             velocity = Vector3.ClampMagnitude(velocity, Tuning.MaxSpeed);
-            drive = state == RiderState.Grinding ? grindDrive : velocity;
-            body.linearVelocity = drive;
+            body.linearVelocity = state == RiderState.Grinding ? grindDrive : velocity;
             body.MoveRotation(rotation);
         }
 
@@ -250,7 +265,10 @@ namespace GravityDebt.Board
             body.linearVelocity = velocity;
             boosting = false;
             combo.Clear();
-            flip = FlipType.None;
+            flip.Clear();
+            queued = FlipType.None;
+            wallRiding = false;
+            manual = 0;
             rail = null;
             hasCandidate = false;
             input.Clear();
@@ -269,7 +287,9 @@ namespace GravityDebt.Board
             velocity = Vector3.ClampMagnitude(velocity, Tuning.MaxSpeed);
             body.linearVelocity = velocity;
             bailTimer -= dt;
-            if (bailTimer <= 0f) Place(safePosition, safeRotation);
+            // Impatient players may get straight back up.
+            bool skip = command.Reset && bailTimer < Tuning.BailTime - 0.3f;
+            if (bailTimer <= 0f || skip) Place(safePosition, safeRotation);
         }
 
         /// <summary>Remembers flat ground only once the rider has kept rolling safely for a while after it.</summary>
@@ -300,7 +320,8 @@ namespace GravityDebt.Board
             if (state == RiderState.Grinding || collision.contactCount == 0) return;
             Vector3 normal = collision.GetContact(0).normal;
             bool wall = Vector3.Dot(normal, Up) < 0.5f && normal.y < 0.5f;
-            if (wall && Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal)) > Tuning.WallBailSpeed) Bail();
+            if (!wall || TryWallRide(normal)) return;
+            if (Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal)) > help.WallBailSpeed && !Dashing) Bail();
         }
 
         void OnCollisionStay(Collision collision) => NoteContact(collision);
@@ -324,22 +345,29 @@ namespace GravityDebt.Board
 
         void Update()
         {
-            Vector2 turn = TrickNamer.FlipRotation(flip) * flipProgress;
             visual.SetPose(new BoardPose
             {
                 Speed = velocity.magnitude * facing,
                 Steer = command.Steer * facing,
                 Crouch = crouch,
-                FlipRoll = turn.x,
-                FlipYaw = turn.y,
-                Flipping = flip != FlipType.None,
+                Flip = flip.Type,
+                FlipProgress = flip.Progress,
+                Flipping = flip.Turning,
                 Grab = state == RiderState.Airborne || state == RiderState.Gliding ? heldGrab : GrabType.None,
                 PushCycle = pushing ? pushPhase : -1f,
+                PushLeft = pushLeftFoot,
                 Balance = GrindBalance,
-                GrindPitch = state == RiderState.Grinding ? grindPitch * facing : 0f,
+                Grind = grindType,
+                Grinding = state == RiderState.Grinding,
+                Manual = manual,
+                ManualBalance = ManualBalance,
                 Airborne = state == RiderState.Airborne,
+                Grounded = state == RiderState.Grounded,
                 Gliding = state == RiderState.Gliding,
-                Boosting = boosting && state != RiderState.Bailed,
+                Boosting = IsBoosting,
+                Sliding = sliding,
+                Shielded = ShieldUp,
+                VerticalSpeed = velocity.y,
                 Facing = facing
             });
         }

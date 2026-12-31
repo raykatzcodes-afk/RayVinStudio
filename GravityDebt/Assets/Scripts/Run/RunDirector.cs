@@ -14,11 +14,15 @@ namespace GravityDebt.Run
         readonly RunLogic logic = new RunLogic();
         MetaStore store;
         MetaProgress meta;
+        Shop shop;
 
         /// <summary>Run seed, depth, board tier. Build the district and respawn the rider here.</summary>
         public event Action<int, int, BoardTier> DistrictRequested;
         /// <summary>A copy of the new stats. Raised before DistrictRequested.</summary>
         public event Action<BoardStats> StatsChanged;
+
+        /// <summary>A short line to flash up when an upgrade kicks in, such as "Second Wind!".</summary>
+        public event Action<string> Notice;
 
         public RunPhase Phase => logic.State.Phase;
         public int Depth => logic.State.Depth;
@@ -31,27 +35,54 @@ namespace GravityDebt.Run
         public BoardStats Stats => logic.State.Stats;
 
         public int TotalScore => logic.State.TotalScore;
+        public int DistrictCount => DepthRules.DepthCount;
         public int ComboChain => logic.Combo.Chain;
         public float ComboMultiplier => logic.Combo.Multiplier;
         public float ComboTimeLeft => logic.Combo.TimeLeft;
 
-        /// <summary>For reading. Buy through BuyUnlock so that it is saved.</summary>
-        public MetaProgress Meta
+        /// <summary>Loads the save on first use. Give Rider.SetStyle its Style, and again whenever it changes.</summary>
+        public Shop Shop
         {
             get
             {
-                if (meta == null)
-                {
-                    store = MetaStore.Default();
-                    meta = store.Load();
-                }
-                return meta;
+                if (shop == null) UseSave(MetaStore.Default());
+                return shop;
             }
+        }
+
+        /// <summary>Plays from another save file. For tests, before anything reads Shop.</summary>
+        public void UseSave(MetaStore other)
+        {
+            store = other;
+            meta = store.Load();
+            shop = new Shop(meta, m => store.Save(m));
+        }
+
+        /// <summary>This run's build for a pause screen: upgrades and tier-ups, then active set bonuses.</summary>
+        public List<UpgradeOffer> Build()
+        {
+            var list = new List<UpgradeOffer>();
+            foreach (var pair in logic.State.Owned)
+            {
+                var upgrade = UpgradeCatalog.Find(pair.Key);
+                list.Add(new UpgradeOffer
+                {
+                    Id = upgrade.Id, Title = pair.Value > 1 ? upgrade.Title + " x" + pair.Value : upgrade.Title,
+                    Description = upgrade.Description, Rarity = upgrade.Rarity.ToString(), IsTierUp = upgrade.IsTierUp
+                });
+            }
+            foreach (var family in logic.State.Sets)
+            {
+                var bonus = UpgradeCatalog.SetBonus(family);
+                list.Add(new UpgradeOffer { Id = bonus.Id, Title = bonus.Title, Description = bonus.Description, Rarity = "Set" });
+            }
+            return list;
         }
 
         public void StartRun(int seed)
         {
-            if (logic.StartRun(seed, Meta.StartingStats())) AnnounceDistrict();
+            if (shop == null) UseSave(MetaStore.Default());
+            if (logic.StartRun(seed, meta.StartingStats(), meta.StartingPerks())) AnnounceDistrict();
         }
 
         public void ChooseUpgrade(int index)
@@ -61,20 +92,16 @@ namespace GravityDebt.Run
 
         public void ReturnToMenu() => Do(logic.ReturnToMenu);
 
-        /// <summary>Spends banked coins and saves. Takes effect from the next run.</summary>
-        public bool BuyUnlock(string id)
-        {
-            if (!Meta.TryBuy(id)) return false;
-            store.Save(meta);
-            return true;
-        }
-
         void OnEnable()
         {
             GameEvents.TrickLanded += OnTrickLanded;
             GameEvents.Bailed += OnBailed;
             GameEvents.ExitReached += OnExitReached;
             GameEvents.CoinCollected += OnCoinCollected;
+            GameEvents.NearMiss += OnNearMiss;
+            GameEvents.EnemyDestroyed += OnEnemyDestroyed;
+            GameEvents.BoosterUsed += OnBoosterUsed;
+            logic.Notice += OnNotice;
         }
 
         void OnDisable()
@@ -83,6 +110,10 @@ namespace GravityDebt.Run
             GameEvents.Bailed -= OnBailed;
             GameEvents.ExitReached -= OnExitReached;
             GameEvents.CoinCollected -= OnCoinCollected;
+            GameEvents.NearMiss -= OnNearMiss;
+            GameEvents.EnemyDestroyed -= OnEnemyDestroyed;
+            GameEvents.BoosterUsed -= OnBoosterUsed;
+            logic.Notice -= OnNotice;
         }
 
         void Update()
@@ -94,6 +125,10 @@ namespace GravityDebt.Run
 
         void OnTrickLanded(TrickResult trick) => logic.LandTrick(trick);
         void OnCoinCollected(int amount) => logic.CollectCoins(amount);
+        void OnNearMiss(Vector3 at, float distance) => logic.NearMiss(distance);
+        void OnEnemyDestroyed(Vector3 at) => logic.DestroyEnemy();
+        void OnBoosterUsed(Vector3 at) => logic.UseBooster();
+        void OnNotice(string text) => Notice?.Invoke(text);
         void OnBailed() => Do(logic.Bail);
         void OnExitReached() => Do(logic.ReachExit);
 
@@ -115,15 +150,8 @@ namespace GravityDebt.Run
         {
             if (Phase == before) return;
             bool wasInRun = before == RunPhase.Riding || before == RunPhase.ChoosingUpgrade;
-            if (wasInRun && Phase != RunPhase.ChoosingUpgrade) BankCoins();
+            if (wasInRun && Phase != RunPhase.ChoosingUpgrade) Shop.Bank(Coins);
             GameEvents.RaisePhaseChanged(Phase);
-        }
-
-        void BankCoins()
-        {
-            if (Coins <= 0) return;
-            Meta.Bank(Coins);
-            store.Save(meta);
         }
     }
 }

@@ -9,16 +9,11 @@ namespace GravityDebt.UI
     public sealed class SynthAudio : MonoBehaviour
     {
         const float MinAirSeconds = 0.12f;
-        // Semitones above the pad's current root.
-        static readonly int[] padSteps = { 0, 3, 5, 7, 10, 12, 14 };
-        static readonly int[] padRoots = { 0, -4, 3, -2 };
+        const double Lookahead = 0.15;
 
-        /// <summary>0..1, scales everything this component plays.</summary>
-        public float MasterVolume
-        {
-            get => masterVolume;
-            set => masterVolume = Mathf.Clamp01(value);
-        }
+        // Overall volume lives in AudioListener.volume; these two are applied as each sound plays.
+        static float EffectsLevel => GameSettings.EffectsVolume;
+        static float MusicLevel => GameSettings.MusicVolume;
 
         sealed class Loop
         {
@@ -32,21 +27,27 @@ namespace GravityDebt.UI
             public float Level;
         }
 
-        float masterVolume = 0.8f;
         IRider rider;
         RunPhase phase;
         readonly List<AudioClip> clips = new List<AudioClip>();
         readonly PadVoice[] pad = new PadVoice[5];
         Loop roll, hover, wind, grind, thrust;
-        AudioSource effects, coins;
+        AudioSource effects, coins, menu;
         AudioClip pop, land, bail, coin, upgrade, gate, goalMet, locked;
+        AudioClip nearMiss, booster, enemyDestroyed, slam, purchase, menuMove, confirm;
+        readonly AudioClip[] rolls = new AudioClip[3], padNotes = new AudioClip[4], plucks = new AudioClip[4];
+        readonly AudioSource[] pluckVoices = new AudioSource[8];
+        BiomeMood mood;
+        double nextStepAt;
+        int step, pluckVoice;
+        float phraseLevel, lastMenuMove = -1f, lastNearMiss = -1f;
 
         RiderState lastState;
         Vector3 lastVelocity;
         bool hasLast;
         float airTime, lastBoost, boostHold, lastCoinAt = -10f, exitCheckAt = -1f, exitQuietUntil;
-        int coinStreak, padRoot;
-        float nextPadNote, nextPadRoot;
+        int coinStreak;
+        float nextPadNote;
 
         /// <summary>rider may be null and set later. Pass the current phase if this is not created at the menu.</summary>
         public static SynthAudio Create(IRider rider, RunPhase currentPhase = RunPhase.Menu)
@@ -72,13 +73,17 @@ namespace GravityDebt.UI
 
         void Build()
         {
-            roll = MakeLoop(SynthClips.Roll());
+            rolls[(int)RideKind.Street] = Keep(SynthClips.Roll());
+            rolls[(int)RideKind.Snow] = Keep(SynthClips.RollSnow());
+            rolls[(int)RideKind.Sand] = Keep(SynthClips.RollSand());
+            roll = new Loop { Source = MakeSource(rolls[0], true) };
             hover = MakeLoop(SynthClips.Hover());
             wind = MakeLoop(SynthClips.Wind());
             grind = MakeLoop(SynthClips.Grind());
             thrust = MakeLoop(SynthClips.Thrust());
             effects = MakeSource(null, false);
             coins = MakeSource(null, false);
+            menu = MakeSource(null, false);
             pop = Keep(SynthClips.Pop());
             land = Keep(SynthClips.Land());
             bail = Keep(SynthClips.Bail());
@@ -87,9 +92,40 @@ namespace GravityDebt.UI
             gate = Keep(SynthClips.Gate());
             goalMet = Keep(SynthClips.GoalMet());
             locked = Keep(SynthClips.Locked());
-            AudioClip padNote = Keep(SynthClips.PadNote());
-            for (int i = 0; i < pad.Length; i++) pad[i] = new PadVoice { Source = MakeSource(padNote, false) };
+            nearMiss = Keep(SynthClips.NearMiss());
+            booster = Keep(SynthClips.Booster());
+            enemyDestroyed = Keep(SynthClips.EnemyDestroyed());
+            slam = Keep(SynthClips.Slam());
+            purchase = Keep(SynthClips.Purchase());
+            menuMove = Keep(SynthClips.MenuMove());
+            confirm = Keep(SynthClips.Confirm());
+            for (int i = 0; i < pad.Length; i++) pad[i] = new PadVoice { Source = MakeSource(null, false) };
+            for (int i = 0; i < pluckVoices.Length; i++) pluckVoices[i] = MakeSource(null, false);
+            SetBiome(null, RideKind.Street);
         }
+
+        /// <summary>Gives a place its own notes, tone and pace, and the board the sound of its surface. Call per district.</summary>
+        public void SetBiome(string biomeId, RideKind ride)
+        {
+            mood = BiomeMood.For(biomeId, ride);
+            // Made the first time a tone is needed; a new district is already a moment of loading.
+            if (padNotes[mood.Timbre] == null)
+            {
+                padNotes[mood.Timbre] = Keep(SynthClips.PadNote(mood.Timbre));
+                plucks[mood.Timbre] = Keep(SynthClips.Pluck(mood.Timbre));
+            }
+            step = 0;
+
+            AudioClip surface = rolls[(int)ride];
+            if (roll.Source.clip == surface) return;
+            roll.Source.clip = surface;
+            roll.Level = 0f;
+            roll.Source.volume = 0f;
+            if (isActiveAndEnabled) roll.Source.Play();
+        }
+
+        static void ApplySettings() =>
+            AudioListener.volume = GameSettings.Muted || Application.isBatchMode ? 0f : GameSettings.MasterVolume;
 
         AudioClip Keep(AudioClip clip)
         {
@@ -117,6 +153,12 @@ namespace GravityDebt.UI
             GameEvents.Bailed += OnBailed;
             GameEvents.CoinCollected += OnCoin;
             GameEvents.ExitReached += OnExitReached;
+            GameEvents.NearMiss += OnNearMiss;
+            GameEvents.BoosterUsed += OnBooster;
+            GameEvents.EnemyDestroyed += OnEnemyDestroyed;
+            GameEvents.SlamLanded += OnSlam;
+            UiSignals.Raised += OnMenu;
+            GameSettings.Changed += ApplySettings;
             roll.Source.Play();
             hover.Source.Play();
             wind.Source.Play();
@@ -124,7 +166,7 @@ namespace GravityDebt.UI
             thrust.Source.Play();
             hasLast = false;
             nextPadNote = Time.unscaledTime + 0.5f;
-            nextPadRoot = Time.unscaledTime + 40f;
+            ApplySettings();
         }
 
         void OnDisable()
@@ -133,6 +175,12 @@ namespace GravityDebt.UI
             GameEvents.Bailed -= OnBailed;
             GameEvents.CoinCollected -= OnCoin;
             GameEvents.ExitReached -= OnExitReached;
+            GameEvents.NearMiss -= OnNearMiss;
+            GameEvents.BoosterUsed -= OnBooster;
+            GameEvents.EnemyDestroyed -= OnEnemyDestroyed;
+            GameEvents.SlamLanded -= OnSlam;
+            UiSignals.Raised -= OnMenu;
+            GameSettings.Changed -= ApplySettings;
         }
 
         void OnDestroy()
@@ -160,7 +208,43 @@ namespace GravityDebt.UI
             coinStreak = Time.unscaledTime - lastCoinAt < 1f ? Mathf.Min(coinStreak + 1, 8) : 0;
             lastCoinAt = Time.unscaledTime;
             coins.pitch = 1f + coinStreak * 0.06f;
-            coins.PlayOneShot(coin, 0.3f * masterVolume);
+            coins.PlayOneShot(coin, 0.3f * EffectsLevel);
+        }
+
+        void OnNearMiss(Vector3 at, float closeness)
+        {
+            if (Time.unscaledTime - lastNearMiss < 0.12f) return;
+            lastNearMiss = Time.unscaledTime;
+            Play(nearMiss, Mathf.Lerp(0.6f, 0.35f, closeness));
+        }
+
+        void OnBooster(Vector3 at) => Play(booster, 0.55f);
+
+        void OnEnemyDestroyed(Vector3 at) => Play(enemyDestroyed, 0.6f);
+
+        void OnSlam(Vector3 at, float radius) => Play(slam, 0.7f);
+
+        void OnMenu(UiSound sound)
+        {
+            float now = Time.unscaledTime;
+            menu.pitch = 1f;
+            switch (sound)
+            {
+                case UiSound.Move:
+                    if (now - lastMenuMove < 0.04f) return;
+                    lastMenuMove = now;
+                    menu.PlayOneShot(menuMove, 0.25f * EffectsLevel);
+                    break;
+                case UiSound.Reveal: menu.PlayOneShot(confirm, 0.2f * EffectsLevel); break;
+                case UiSound.Confirm:
+                case UiSound.Pick: menu.PlayOneShot(confirm, 0.45f * EffectsLevel); break;
+                case UiSound.Back:
+                    menu.pitch = 0.75f;
+                    menu.PlayOneShot(confirm, 0.35f * EffectsLevel);
+                    break;
+                case UiSound.Purchase: menu.PlayOneShot(purchase, 0.55f * EffectsLevel); break;
+                case UiSound.Denied: menu.PlayOneShot(locked, 0.45f * EffectsLevel); break;
+            }
         }
 
         void OnExitReached()
@@ -171,7 +255,7 @@ namespace GravityDebt.UI
             exitCheckAt = Time.unscaledTime + 0.1f;
         }
 
-        void Play(AudioClip clip, float volume) => effects.PlayOneShot(clip, volume * masterVolume);
+        void Play(AudioClip clip, float volume) => effects.PlayOneShot(clip, volume * EffectsLevel);
 
         // ---- Each frame ----
 
@@ -185,6 +269,7 @@ namespace GravityDebt.UI
             }
             UpdateRider(dt);
             UpdatePad();
+            UpdatePhrase(dt);
         }
 
         void UpdateRider(float dt)
@@ -260,33 +345,59 @@ namespace GravityDebt.UI
         void Fade(Loop loop, float target, float blend)
         {
             loop.Level = Mathf.Lerp(loop.Level, target, blend);
-            loop.Source.volume = loop.Level * masterVolume;
+            loop.Source.volume = loop.Level * EffectsLevel;
         }
 
         void UpdatePad()
         {
             float now = Time.unscaledTime;
-            if (now >= nextPadRoot)
-            {
-                padRoot = padRoots[Random.Range(0, padRoots.Length)];
-                nextPadRoot = now + Random.Range(30f, 50f);
-            }
             if (now >= nextPadNote)
             {
                 nextPadNote = now + Random.Range(2.2f, 4.6f);
                 foreach (PadVoice voice in pad)
                 {
                     if (voice.Source.isPlaying) continue;
-                    int semitones = padRoot + padSteps[Random.Range(0, padSteps.Length)] - (Random.value < 0.35f ? 12 : 0);
-                    voice.Source.pitch = Mathf.Pow(2f, semitones / 12f);
+                    int octave = Random.value < 0.35f ? -12 : Random.value < 0.2f ? 12 : 0;
+                    int semitones = mood.Root + mood.Scale[Random.Range(0, mood.Scale.Length)] + octave;
+                    voice.Source.clip = padNotes[mood.Timbre];
+                    voice.Source.pitch = Pitch(semitones);
                     voice.Source.panStereo = Random.Range(-0.5f, 0.5f);
-                    voice.Level = Random.Range(0.06f, 0.11f);
-                    voice.Source.volume = voice.Level * masterVolume;
+                    voice.Level = Random.Range(0.1f, 0.18f);
+                    voice.Source.volume = voice.Level * MusicLevel;
                     voice.Source.Play();
                     break;
                 }
             }
-            foreach (PadVoice voice in pad) voice.Source.volume = voice.Level * masterVolume;
+            foreach (PadVoice voice in pad) voice.Source.volume = voice.Level * MusicLevel;
         }
+
+        /// <summary>Plays the place's phrase over the pad, on the audio clock so frame rate cannot make it stumble.</summary>
+        void UpdatePhrase(float dt)
+        {
+            bool riding = phase == RunPhase.Riding && Time.timeScale > 0f;
+            phraseLevel = Mathf.MoveTowards(phraseLevel, riding ? 1f : phase == RunPhase.Menu ? 0.5f : 0.25f, dt);
+            double now = AudioSettings.dspTime;
+            // After a pause, a hitch or a lost focus, carry on from here and do not rush to catch up.
+            if (nextStepAt < now) nextStepAt = now + 0.05;
+            while (nextStepAt < now + Lookahead)
+            {
+                int note = mood.Phrase[step];
+                // A few notes are dropped at random so the phrase does not wear thin.
+                if (note != BiomeMood.Rest && Random.value > 0.18f)
+                {
+                    AudioSource voice = pluckVoices[pluckVoice = (pluckVoice + 1) % pluckVoices.Length];
+                    voice.Stop();
+                    voice.clip = plucks[mood.Timbre];
+                    voice.pitch = Pitch(mood.Root + note);
+                    voice.panStereo = step % 2 == 0 ? -0.2f : 0.25f;
+                    voice.volume = (step == 0 ? 0.15f : 0.11f) * phraseLevel * MusicLevel;
+                    voice.PlayScheduled(nextStepAt);
+                }
+                step = (step + 1) % BiomeMood.Steps;
+                nextStepAt += mood.BeatSeconds;
+            }
+        }
+
+        static float Pitch(int semitones) => Mathf.Pow(2f, semitones / 12f);
     }
 }

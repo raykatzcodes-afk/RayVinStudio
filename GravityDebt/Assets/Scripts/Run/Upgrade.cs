@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text;
 using GravityDebt.Core;
 using UnityEngine;
 
@@ -16,60 +15,97 @@ namespace GravityDebt.Run
         public readonly StatOp Op;
         public readonly float Value;
         public StatChange(StatId stat, StatOp op, float value) { Stat = stat; Op = op; Value = value; }
+
+        internal void ApplyTo(BoardStats stats)
+        {
+            float value = Op == StatOp.Add ? stats[Stat] + Value : stats[Stat] * Value;
+            stats[Stat] = StatText.Limit(Stat, value);
+        }
     }
 
-    /// <summary>One immutable catalog entry.</summary>
+    /// <summary>One immutable catalog entry: an ordinary upgrade, a tier-up or a set bonus.</summary>
     public sealed class Upgrade
     {
+        /// <summary>Picks from one family that earn its set bonus.</summary>
+        public const int SetSize = 3;
+
+        readonly string text;
+
         public string Id { get; }
         public string Title { get; }
-        public string Flavour { get; }
+        /// <summary>Null on tier-ups.</summary>
+        public Family? Family { get; }
         public Rarity Rarity { get; }
-        public BoardTier MinTier { get; }
-        public int MaxStacks { get; }
+        public int MaxStacks { get; internal set; } = 1;
+        public BoardTier MinTier { get; internal set; }
+        /// <summary>Not offered after a later depth, because it would have no time to pay off.</summary>
+        public int LastDepth { get; internal set; } = int.MaxValue;
         /// <summary>Set only on tier-ups: the tier this one grants.</summary>
-        public BoardTier? GrantsTier { get; }
-        public IReadOnlyList<StatChange> Changes { get; }
+        public BoardTier? GrantsTier { get; internal set; }
+        public Ability Grants { get; internal set; }
+        /// <summary>Only offered to a rider who already has this.</summary>
+        public Ability Needs { get; internal set; }
+        /// <summary>The first one is the selling point; trade-offs come after it.</summary>
+        public IReadOnlyList<StatChange> Changes => changes;
+        public IReadOnlyList<PerkChange> Perks => perks;
         public bool IsTierUp => GrantsTier.HasValue;
+        /// <summary>True for a new ability or rule, false for a common stat boost with a small twist.</summary>
+        public bool ChangesPlay => IsTierUp || Grants != Ability.None || (perks.Count > 0 && Rarity > Rarity.Common);
 
-        public Upgrade(string id, string title, string flavour, Rarity rarity, int maxStacks,
-            BoardTier minTier, BoardTier? grantsTier, params StatChange[] changes)
+        internal readonly List<StatChange> changes = new List<StatChange>();
+        internal readonly List<PerkChange> perks = new List<PerkChange>();
+
+        /// <summary>The text's {0}, {1}... are the stat changes, then the perk values, in the order they were added.</summary>
+        internal Upgrade(string id, string title, Family? family, Rarity rarity, string text)
         {
-            Id = id; Title = title; Flavour = flavour; Rarity = rarity; MaxStacks = maxStacks;
-            MinTier = minTier; GrantsTier = grantsTier; Changes = changes;
+            Id = id; Title = title; Family = family; Rarity = rarity; this.text = text;
         }
 
-        /// <summary>Flavour plus the exact numbers, so the text can never disagree with the effect.</summary>
+        /// <summary>One sentence. The numbers come from the effects themselves, so the two can never disagree.</summary>
         public string Description
         {
             get
             {
-                var text = new StringBuilder(Flavour);
-                for (int i = 0; i < Changes.Count; i++)
-                    text.Append(i == 0 ? " " : ", ").Append(StatText.Describe(Changes[i]));
-                return text.Append('.').ToString();
+                var values = new object[changes.Count + perks.Count];
+                for (int i = 0; i < changes.Count; i++) values[i] = StatText.Describe(changes[i]);
+                bool addsTime = false;
+                for (int i = 0; i < perks.Count; i++)
+                {
+                    values[changes.Count + i] = perks[i].Value.ToString("0.##", CultureInfo.InvariantCulture);
+                    addsTime |= RunLogic.IsEarnedTime(perks[i].Perk);
+                }
+                string sentence = string.Format(CultureInfo.InvariantCulture, text, values);
+                return addsTime ? sentence + " (max " + RunLogic.MaxEarnedSeconds.ToString("0", CultureInfo.InvariantCulture)
+                    + " s per district)." : sentence + ".";
             }
         }
 
-        /// <summary>Returns a changed copy; the input is left alone.</summary>
+        /// <summary>Returns a changed copy; the input is left alone. Perks are not stats: see PerkSet.</summary>
         public BoardStats ApplyTo(BoardStats stats)
         {
             var result = stats.Copy();
-            foreach (var change in Changes)
-            {
-                float value = change.Op == StatOp.Add
-                    ? result[change.Stat] + change.Value
-                    : result[change.Stat] * change.Value;
-                result[change.Stat] = StatText.Limit(change.Stat, value);
-            }
+            foreach (var change in changes) change.ApplyTo(result);
+            result.Abilities |= Grants;
             if (GrantsTier.HasValue) result.Tier = GrantsTier.Value;
             return result;
         }
 
-        public UpgradeOffer ToOffer() => new UpgradeOffer
+        /// <summary>The offer to show, with the family's set progress on a second line.</summary>
+        public UpgradeOffer ToOffer(int familyCount = 0)
         {
-            Id = Id, Title = Title, Description = Description, Rarity = Rarity.ToString(), IsTierUp = IsTierUp
-        };
+            string description = Description;
+            if (Family.HasValue)
+            {
+                int after = familyCount + 1;
+                description += "\n" + Family.Value + (after < SetSize ? " set " + after + "/" + SetSize
+                    : after == SetSize ? " set complete: " + UpgradeCatalog.SetBonus(Family.Value).Description
+                    : " set owned");
+            }
+            return new UpgradeOffer
+            {
+                Id = Id, Title = Title, Description = description, Rarity = Rarity.ToString(), IsTierUp = IsTierUp
+            };
+        }
     }
 
     /// <summary>Display names and safe ranges for stats.</summary>

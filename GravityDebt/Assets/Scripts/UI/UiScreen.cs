@@ -14,13 +14,15 @@ namespace GravityDebt.UI
 
         public readonly RectTransform Root;
         public Selectable First;
+        /// <summary>Takes the selection once, the next time input is unlocked. For coming back from a sub-page.</summary>
+        public Selectable Resume;
         readonly CanvasGroup group;
         readonly float lockSeconds;
         float openedAt, unlockAt;
 
         public UiScreen(string name, Transform parent, Color backdrop, float lockSeconds)
         {
-            Image image = UiFactory.MakePanel(name, parent, backdrop, false);
+            Image image = UiFactory.MakeFlat(name, parent, backdrop);
             image.raycastTarget = true;
             Root = image.rectTransform;
             UiFactory.Stretch(Root);
@@ -59,9 +61,21 @@ namespace GravityDebt.UI
 
             // Also restores a lost selection, for example when the selected button was hidden.
             EventSystem system = EventSystem.current;
-            if (system == null || system.alreadySelecting || First == null) return;
+            if (system == null || system.alreadySelecting) return;
             GameObject selected = system.currentSelectedGameObject;
-            if (selected == null || !selected.activeInHierarchy) system.SetSelectedGameObject(First.gameObject);
+            Selectable wanted = Resume != null ? Resume : First;
+            if (wanted != null && (Resume != null || selected == null || !selected.activeInHierarchy)) Select(wanted);
+            Resume = null;
+        }
+
+        /// <summary>Moves the highlight without the menu sound a player's own move makes.</summary>
+        public static void Select(Selectable target)
+        {
+            EventSystem system = EventSystem.current;
+            if (system == null || system.alreadySelecting) return;
+            UiSignals.Quiet = true;
+            try { system.SetSelectedGameObject(target != null ? target.gameObject : null); }
+            finally { UiSignals.Quiet = false; }
         }
     }
 }

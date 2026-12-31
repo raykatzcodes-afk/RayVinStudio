@@ -1,17 +1,52 @@
 using System;
+using GravityDebt.Core;
 using UnityEngine;
 
 namespace GravityDebt.Board
 {
     public enum LandingGrade { Clean, Sketchy, Bail }
 
+    /// <summary>The defaults are Strict.</summary>
     [Serializable]
     public sealed class LandingLimits
     {
+        public float ToleranceScale = 1f;   // times the BailTolerance stat
         public float HeadingSlack = 15f;    // extra degrees allowed sideways to travel
         public float FlipSlack = 5f;        // extra degrees allowed on an unfinished flip
         public float MaxImpact = 17f;       // m/s into the surface
         public float CleanAbove = 0.6f;     // cleanliness needed for a clean landing
+    }
+
+    /// <summary>What GameSettings.LandingHelp changes.</summary>
+    public sealed class RideHelp
+    {
+        public LandingLimits Landing = new LandingLimits();
+        public float AlignRate = 200f;          // deg/s, board toward the landing surface
+        public float HeadingRate = 150f;        // deg/s, nose toward travel
+        public float FinishSpinWithin = 0f;     // s before landing when a spin is rounded off for you
+        public float SettleRate = 0f;           // deg/s, straightening out just after landing
+        public float WallBailSpeed = 8f;
+        public float Wobble = 1f;               // times balance instability
+        public float RailFlipLimit = 100f;      // degrees of flip that may be left when a grind starts
+        public bool FallsOffBalance = true;     // losing balance bails, otherwise the trick just ends
+
+        static readonly RideHelp strict = new RideHelp();
+        static readonly RideHelp standard = new RideHelp
+        {
+            Landing = new LandingLimits { ToleranceScale = 1.3f, HeadingSlack = 30f, FlipSlack = 70f, MaxImpact = 21f },
+            AlignRate = 300f, HeadingRate = 240f, FinishSpinWithin = 0.12f, SettleRate = 250f, WallBailSpeed = 10f,
+            Wobble = 0.8f, RailFlipLimit = 170f
+        };
+        static readonly RideHelp relaxed = new RideHelp
+        {
+            // Sideways never bails here: it only costs speed and points.
+            Landing = new LandingLimits { ToleranceScale = 1.75f, HeadingSlack = 60f, FlipSlack = 150f, MaxImpact = 27f },
+            AlignRate = 480f, HeadingRate = 420f, FinishSpinWithin = 0.22f, SettleRate = 480f, WallBailSpeed = 14f,
+            Wobble = 0.55f, RailFlipLimit = 260f, FallsOffBalance = false
+        };
+
+        public static RideHelp For(LandingHelp level)
+            => level == LandingHelp.Strict ? strict : level == LandingHelp.Standard ? standard : relaxed;
     }
 
     public struct LandingInput
@@ -45,7 +80,7 @@ namespace GravityDebt.Board
 
         public static LandingVerdict Judge(LandingInput landing, float tolerance, LandingLimits limits)
         {
-            tolerance = Mathf.Max(1f, tolerance);
+            tolerance = Mathf.Max(1f, tolerance * limits.ToleranceScale);
             float surface = Mathf.Abs(landing.SurfaceAngle) / tolerance;
             float heading = FoldHeading(landing.HeadingAngle) / (tolerance + limits.HeadingSlack);
             float flip = Mathf.Abs(landing.FlipRemaining) / (tolerance + limits.FlipSlack);

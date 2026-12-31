@@ -1,4 +1,5 @@
 using System.Collections;
+using System.IO;
 using GravityDebt.App;
 using GravityDebt.Core;
 using NUnit.Framework;
@@ -12,6 +13,7 @@ public sealed class GameSmokeTests
 {
     GameApp app;
     Keyboard keyboard;
+    string savePath;
 
     [UnitySetUp]
     public IEnumerator Open()
@@ -20,6 +22,9 @@ public sealed class GameSmokeTests
         InputSystem.settings.editorInputBehaviorInPlayMode =
             InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         keyboard = InputSystem.AddDevice<Keyboard>();
+        savePath = Path.Combine(Application.temporaryCachePath, "smoke-test-save.json");
+        File.Delete(savePath);
+        GameApp.SavePathForTests = savePath;
         SceneManager.LoadScene("Main");
         yield return null;
         yield return null;
@@ -31,6 +36,8 @@ public sealed class GameSmokeTests
     public IEnumerator Close()
     {
         InputSystem.RemoveDevice(keyboard);
+        GameApp.SavePathForTests = null;
+        File.Delete(savePath);
         Time.timeScale = 1f;
         yield return null;
     }

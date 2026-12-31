@@ -9,7 +9,9 @@ namespace GravityDebt.Run
     public sealed class MetaUnlock
     {
         readonly int[] costs;
-        readonly StatChange change;
+        readonly StatChange? change;
+        readonly PerkChange? perk;
+        readonly Ability ability;
 
         public string Id { get; }
         public string Title { get; }
@@ -17,47 +19,71 @@ namespace GravityDebt.Run
         public string Description { get; }
         public int MaxLevel => costs.Length;
 
-        internal MetaUnlock(string id, string title, string flavour, StatChange change, params int[] costs)
-        {
-            Id = id; Title = title; this.change = change; this.costs = costs;
-            Description = flavour + " " + StatText.Describe(change) + " per level.";
-        }
+        internal MetaUnlock(string id, string title, StatChange change, params int[] costs)
+            : this(id, title, StatText.Describe(change) + " per level.", costs) { this.change = change; }
+
+        internal MetaUnlock(string id, string title, string description, PerkChange perk, params int[] costs)
+            : this(id, title, description, costs) { this.perk = perk; }
+
+        internal MetaUnlock(string id, string title, string description, Ability ability, params int[] costs)
+            : this(id, title, description, costs) { this.ability = ability; }
+
+        MetaUnlock(string id, string title, string description, int[] costs)
+        { Id = id; Title = title; Description = description; this.costs = costs; }
 
         /// <summary>Price of the level after this one, or -1 when there is none.</summary>
         public int CostAfter(int level) => level >= 0 && level < costs.Length ? costs[level] : -1;
 
         internal void Apply(BoardStats stats, int level)
         {
+            for (int i = 0; i < level; i++) change?.ApplyTo(stats);
+            if (level > 0) stats.Abilities |= ability;
+        }
+
+        internal void Apply(PerkSet perks, int level)
+        {
             for (int i = 0; i < level; i++)
-            {
-                float value = change.Op == StatOp.Add
-                    ? stats[change.Stat] + change.Value
-                    : stats[change.Stat] * change.Value;
-                stats[change.Stat] = StatText.Limit(change.Stat, value);
-            }
+                if (perk.HasValue) perks.Add(perk.Value);
         }
     }
 
-    /// <summary>Banked coins and permanent unlocks. Knows JSON but not the disk; see MetaStore.</summary>
+    /// <summary>Banked coins, permanent unlocks and board looks. Knows JSON but not the disk; see MetaStore.</summary>
     public sealed class MetaProgress
     {
-        const int CurrentVersion = 1;
+        /// <summary>1 had coins and unlocks only; 2 added looks.</summary>
+        const int CurrentVersion = 2;
 
         public static IReadOnlyList<MetaUnlock> Unlocks { get; } = new[]
         {
-            new MetaUnlock("meta_thick_skin", "Thick Skin", "Start each run harder to stop.",
-                new StatChange(StatId.MaxHealth, StatOp.Add, 1f), 150, 500),
-            new MetaUnlock("meta_warm_legs", "Warm Legs", "Stretching pays off.",
-                new StatChange(StatId.PushAcceleration, StatOp.Multiply, 1.05f), 40, 90, 180),
-            new MetaUnlock("meta_good_shoes", "Good Shoes", "Resoled and ready.",
-                new StatChange(StatId.PopSpeed, StatOp.Multiply, 1.03f), 50, 110, 220),
-            new MetaUnlock("meta_steady_eye", "Steady Eye", "You see the landing sooner.",
-                new StatChange(StatId.BailTolerance, StatOp.Add, 2f), 50, 110, 220),
-            new MetaUnlock("meta_local_name", "Local Name", "They know you around here.",
-                new StatChange(StatId.ScoreMultiplier, StatOp.Add, 0.05f), 80, 200, 400),
+            // These five ids are in version 1 saves. Never lower their number of levels.
+            new MetaUnlock("meta_thick_skin", "Thick Skin", new StatChange(StatId.MaxHealth, StatOp.Add, 1f), 120, 350),
+            new MetaUnlock("meta_warm_legs", "Warm Legs", new StatChange(StatId.PushAcceleration, StatOp.Multiply, 1.12f), 30, 80, 180),
+            new MetaUnlock("meta_good_shoes", "Good Shoes", new StatChange(StatId.PopSpeed, StatOp.Multiply, 1.08f), 40, 110, 220),
+            new MetaUnlock("meta_steady_eye", "Steady Eye", new StatChange(StatId.BailTolerance, StatOp.Multiply, 1.1f), 40, 100, 200),
+            new MetaUnlock("meta_local_name", "Local Name", new StatChange(StatId.ScoreMultiplier, StatOp.Add, 0.1f), 60, 160, 320),
+
+            new MetaUnlock("meta_smooth_bearings", "Smooth Bearings", new StatChange(StatId.TopSpeed, StatOp.Multiply, 1.08f), 40, 100, 200),
+            new MetaUnlock("meta_rail_wax", "Rail Wax", new StatChange(StatId.GrindFriction, StatOp.Multiply, 0.75f), 30, 80, 160),
+            new MetaUnlock("meta_pocket_watch", "Pocket Watch", "Every district starts with 8 more seconds per level.",
+                new PerkChange(Perk.ClockSeconds, 8f), 50, 130, 260),
+            new MetaUnlock("meta_long_breath", "Long Breath", "Combos last 0.5 s longer per level.",
+                new PerkChange(Perk.ComboSeconds, 0.5f), 50, 120, 240),
+            new MetaUnlock("meta_deep_pockets", "Deep Pockets", "Coins are worth 20% more per level.",
+                new PerkChange(Perk.CoinPercent, 20f), 60, 150, 300),
+            new MetaUnlock("meta_better_dealer", "Better Dealer", "Upgrade offers are rarer, as if one district deeper per level.",
+                new PerkChange(Perk.OfferLuck, 1f), 80, 180, 360),
+            new MetaUnlock("meta_hand_me_down", "Hand-me-down", "Start each run with a random Common upgrade; level 2 makes it Rare.",
+                new PerkChange(Perk.StartingUpgrade, 1f), 150, 350),
+            new MetaUnlock("meta_coin_magnet", "Lucky Magnet", "Start each run with nearby coins flying to you.",
+                Ability.CoinMagnet, 250),
+            new MetaUnlock("meta_second_wind", "Good Neighbours", "Start each run with Second Wind: the first bail in each district costs no health.",
+                Ability.SecondWind, 500),
         };
 
         readonly Dictionary<string, int> levels = new Dictionary<string, int>();
+
+        readonly HashSet<string> looks = new HashSet<string>();
+        readonly Dictionary<ShopCategory, string> equipped = new Dictionary<ShopCategory, string>();
 
         public int BankedCoins { get; private set; }
 
@@ -100,11 +126,48 @@ namespace GravityDebt.Run
             return stats;
         }
 
+        /// <summary>Rule changes from bought unlocks, for RunLogic.StartRun. A new object each time.</summary>
+        public PerkSet StartingPerks()
+        {
+            var perks = new PerkSet();
+            foreach (var unlock in Unlocks) unlock.Apply(perks, LevelOf(unlock.Id));
+            return perks;
+        }
+
+        public bool OwnsLook(string id)
+        {
+            var look = BoardLooks.Find(id);
+            return look != null && (look.Cost == 0 || looks.Contains(id));
+        }
+
+        /// <summary>The look worn in a category: the first free one until something else is equipped.</summary>
+        public BoardLook EquippedLook(ShopCategory category) =>
+            (equipped.TryGetValue(category, out string id) ? BoardLooks.Find(id) : null) ?? BoardLooks.DefaultFor(category);
+
+        /// <summary>Buys a look and puts it on.</summary>
+        public bool TryBuyLook(string id)
+        {
+            var look = BoardLooks.Find(id);
+            if (look == null || OwnsLook(id) || BankedCoins < look.Cost) return false;
+            BankedCoins -= look.Cost;
+            looks.Add(id);
+            return TryEquip(id);
+        }
+
+        public bool TryEquip(string id)
+        {
+            if (!OwnsLook(id)) return false;
+            equipped[BoardLooks.Find(id).Category] = id;
+            return true;
+        }
+
         public string ToJson()
         {
             var data = new SaveData { Version = CurrentVersion, Coins = BankedCoins };
             foreach (var pair in levels)
                 data.Unlocks.Add(new SavedUnlock { Id = pair.Key, Level = pair.Value });
+            data.Looks.AddRange(looks);
+            data.Equipped.AddRange(equipped.Values);
             return JsonUtility.ToJson(data, true);
         }
 
@@ -120,14 +183,17 @@ namespace GravityDebt.Run
             if (data == null || data.Version < 1) return false;
 
             progress.BankedCoins = Mathf.Max(0, data.Coins);
-            if (data.Unlocks == null) return true;
-            foreach (var saved in data.Unlocks)
+            foreach (var saved in data.Unlocks ?? new List<SavedUnlock>())
             {
                 var unlock = saved == null ? null : Find(saved.Id);
                 if (unlock == null) continue;
                 int level = Mathf.Clamp(saved.Level, 0, unlock.MaxLevel);
                 if (level > 0) progress.levels[unlock.Id] = level;
             }
+            // Version 1 saves have neither list, which leaves the free looks on.
+            foreach (string id in data.Looks ?? new List<string>())
+                if (BoardLooks.Find(id) != null) progress.looks.Add(id);
+            foreach (string id in data.Equipped ?? new List<string>()) progress.TryEquip(id);
             return true;
         }
 
@@ -137,6 +203,8 @@ namespace GravityDebt.Run
             public int Version;
             public int Coins;
             public List<SavedUnlock> Unlocks = new List<SavedUnlock>();
+            public List<string> Looks = new List<string>();
+            public List<string> Equipped = new List<string>();
         }
 
         [Serializable]

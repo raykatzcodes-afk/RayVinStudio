@@ -83,6 +83,54 @@ namespace GravityDebt.Board.Tests
         }
 
         [Test]
+        public void NollieLateAndManualGetTheirNames()
+        {
+            var c = new TrickCombo();
+            c.BeginAir(true, true);
+            c.AddFlip(FlipType.Kickflip);
+            c.AddFlip(FlipType.Heelflip, true);
+            c.BeginManual(false);
+            c.HoldManual(1f);
+            c.BeginAir(true, true);
+            c.Finish();
+            Assert.AreEqual("Nollie Kickflip to Late Heelflip + Manual + Nollie", c.Name);
+            Assert.AreEqual(3, c.PartCount);
+        }
+
+        [Test]
+        public void ABriefManualDoesNotCount()
+        {
+            var c = new TrickCombo();
+            c.BeginManual(true);
+            c.HoldManual(0.1f);
+            c.Finish();
+            Assert.AreEqual(0, c.Score);
+        }
+
+        [Test]
+        public void WallRidesSplitTheAir()
+        {
+            var c = new TrickCombo();
+            c.BeginAir(true);
+            c.AddMove("Wall Ride", 180);
+            c.AddFlip(FlipType.ShoveIt);
+            c.Finish();
+            Assert.AreEqual("Ollie + Wall Ride + Shove-it", c.Name);
+        }
+
+        [Test]
+        public void EveryGrindCanBeChosen()
+        {
+            var seen = new System.Collections.Generic.HashSet<GrindType>();
+            foreach (float across in new[] { 0f, 80f })
+                foreach (bool nose in new[] { false, true })
+                    foreach (float lean in new[] { -1f, 0f, 1f })
+                        foreach (float toward in new[] { -1f, 0f, 1f })
+                            seen.Add(TrickNamer.PickGrind(across, nose, lean, toward));
+            Assert.AreEqual(System.Enum.GetValues(typeof(GrindType)).Length, seen.Count);
+        }
+
+        [Test]
         public void ClearForgetsEverything()
         {
             var c = new TrickCombo();

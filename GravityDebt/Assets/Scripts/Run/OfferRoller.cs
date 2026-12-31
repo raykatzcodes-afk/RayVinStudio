@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using GravityDebt.Core;
 using UnityEngine;
@@ -13,63 +14,92 @@ namespace GravityDebt.Run
         public static BoardTier TierEarned(int clearedDepth) =>
             (BoardTier)Mathf.Clamp(clearedDepth / 2, 0, (int)BoardTier.Glider);
 
-        /// <summary>Relative chance of a rarity at this depth. Later depths favour the better ones.</summary>
-        public static float Weight(Rarity rarity, int depth)
+        /// <summary>
+        /// Relative chance of a rarity at this depth. Later depths favour the better ones; each point of luck counts
+        /// as one depth more.
+        /// </summary>
+        public static float Weight(Rarity rarity, int depth, int luck = 0)
         {
-            float t = Mathf.Clamp01((depth - 1) / (float)(DepthRules.DepthCount - 1));
+            float t = Mathf.Clamp01((depth + luck - 1) / (float)(DepthRules.DepthCount - 1));
             switch (rarity)
             {
-                case Rarity.Common: return Mathf.Lerp(70f, 25f, t);
-                case Rarity.Rare: return Mathf.Lerp(24f, 38f, t);
-                case Rarity.Epic: return Mathf.Lerp(5f, 25f, t);
-                default: return Mathf.Lerp(1f, 12f, t);
+                case Rarity.Common: return Mathf.Lerp(42f, 14f, t);
+                case Rarity.Rare: return 38f;
+                case Rarity.Epic: return Mathf.Lerp(16f, 33f, t);
+                default: return Mathf.Lerp(4f, 15f, t);
             }
         }
 
         /// <summary>
         /// Three distinct, valid upgrades. If the rider's tier is behind what the cleared depth has earned, the first
-        /// is the next tier-up, so a skipped one comes back every time until taken.
+        /// is the next tier-up, so a skipped one comes back every time until taken. At least one of the others changes
+        /// how you play, and families you already own turn up more often so that sets can be finished.
         /// </summary>
-        public static List<Upgrade> Roll(int seed, int clearedDepth, BoardTier tier,
-            IReadOnlyDictionary<string, int> owned)
+        public static List<Upgrade> Roll(int seed, int clearedDepth, BoardStats stats,
+            IReadOnlyDictionary<string, int> owned, int luck = 0)
         {
             var offers = new List<Upgrade>(OfferCount);
-            if (tier < TierEarned(clearedDepth)) offers.Add(UpgradeCatalog.NextTierUp(tier));
+            if (stats.Tier < TierEarned(clearedDepth)) offers.Add(UpgradeCatalog.NextTierUp(stats.Tier));
 
-            var pools = new List<Upgrade>[4];
-            for (int i = 0; i < pools.Length; i++) pools[i] = new List<Upgrade>();
+            var available = new List<Upgrade>();
             foreach (var upgrade in UpgradeCatalog.Upgrades)
-                if (UpgradeCatalog.IsAvailable(upgrade, tier, owned))
-                    pools[(int)upgrade.Rarity].Add(upgrade);
+                if (UpgradeCatalog.IsAvailable(upgrade, clearedDepth, stats, owned)) available.Add(upgrade);
 
             var random = new SeededRandom(seed, clearedDepth);
+            bool changesPlay = false;
             while (offers.Count < OfferCount)
             {
-                var pool = PickPool(pools, clearedDepth, random);
-                if (pool == null) break; // catalog exhausted; cannot happen within one run
-                int index = random.Next(pool.Count);
-                offers.Add(pool[index]);
-                pool.RemoveAt(index);
+                bool lastChance = offers.Count == OfferCount - 1 && !changesPlay;
+                var pick = Pick(available, u => !lastChance || u.ChangesPlay,
+                    r => Weight(r, clearedDepth, luck), owned, random);
+                if (pick == null) break; // catalog exhausted; cannot happen within one run
+                offers.Add(pick);
+                available.Remove(pick);
+                changesPlay |= pick.ChangesPlay;
             }
             return offers;
         }
 
-        static List<Upgrade> PickPool(List<Upgrade>[] pools, int depth, SeededRandom random)
+        /// <summary>One upgrade of exactly this rarity to begin a run with.</summary>
+        public static Upgrade RollStarter(int seed, Rarity rarity, BoardStats stats)
         {
+            var available = new List<Upgrade>();
+            var nothing = new Dictionary<string, int>();
+            foreach (var upgrade in UpgradeCatalog.Upgrades)
+                if (upgrade.Rarity == rarity && UpgradeCatalog.IsAvailable(upgrade, 1, stats, nothing)) available.Add(upgrade);
+            return available.Count == 0 ? null : available[new SeededRandom(seed, 0).Next(available.Count)];
+        }
+
+        /// <summary>Rolls a rarity, then an upgrade of it, with owned families two or three times as likely.</summary>
+        static Upgrade Pick(List<Upgrade> available, Predicate<Upgrade> allowed, Func<Rarity, float> weight,
+            IReadOnlyDictionary<string, int> owned, SeededRandom random)
+        {
+            var pools = new List<Upgrade>[4];
             float total = 0f;
             for (int i = 0; i < pools.Length; i++)
-                if (pools[i].Count > 0) total += Weight((Rarity)i, depth);
+            {
+                pools[i] = available.FindAll(u => (int)u.Rarity == i && allowed(u));
+                if (pools[i].Count > 0) total += weight((Rarity)i);
+            }
 
             float roll = random.NextFloat() * total;
-            List<Upgrade> last = null;
+            List<Upgrade> pool = null;
             for (int i = 0; i < pools.Length; i++)
             {
                 if (pools[i].Count == 0) continue;
-                last = pools[i];
-                roll -= Weight((Rarity)i, depth);
+                pool = pools[i];
+                roll -= weight((Rarity)i);
                 if (roll < 0f) break;
             }
-            return last;
+            if (pool == null) return null;
+
+            var tickets = new List<Upgrade>();
+            foreach (var upgrade in pool)
+            {
+                int count = 1 + Mathf.Min(2, UpgradeCatalog.FamilyCount(upgrade.Family.Value, owned));
+                for (int i = 0; i < count; i++) tickets.Add(upgrade);
+            }
+            return tickets[random.Next(tickets.Count)];
         }
 
         /// <summary>SplitMix64. System.Random's sequence is not promised to stay the same between runtimes.</summary>

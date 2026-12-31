@@ -74,5 +74,31 @@ namespace GravityDebt.Run.Tests
             for (int i = 0; i < 100; i++) combo.Land(Trick("T" + i), 1f);
             Assert.That(combo.Multiplier, Is.EqualTo(ComboTracker.MaxMultiplier));
         }
+
+        [Test]
+        public void BonusesWaitForTheFirstTrickAndEndWithTheCombo()
+        {
+            var combo = new ComboTracker();
+            combo.AddBonus(0.5f);
+            Assert.That(combo.Land(Trick("A"), 1f), Is.EqualTo(150));
+            combo.Drop();
+            Assert.That(combo.Multiplier, Is.EqualTo(1f));
+            combo.AddBonus(0.5f);
+            combo.Tick(ComboTracker.Window + 0.1f);
+            Assert.That(combo.Multiplier, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void ExtendingIsCappedAndNeedsACombo()
+        {
+            var combo = new ComboTracker();
+            combo.Extend(5f);
+            Assert.That(combo.TimeLeft, Is.EqualTo(0f));
+            combo.Land(Trick("A"), 1f);
+            combo.Extend(1f);
+            Assert.That(combo.TimeLeft, Is.EqualTo(ComboTracker.Window + 1f));
+            combo.Extend(100f);
+            Assert.That(combo.TimeLeft, Is.EqualTo(ComboTracker.Window * 2f));
+        }
     }
 }

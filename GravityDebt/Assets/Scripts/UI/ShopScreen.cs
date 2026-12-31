@@ -1,0 +1,368 @@
+using System;
+using System.Collections.Generic;
+using GravityDebt.Core;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace GravityDebt.UI
+{
+    /// <summary>Spends banked coins. Kept to the left so the real board, wearing the highlighted look, shows on the right.</summary>
+    internal sealed class ShopScreen : Page
+    {
+        const int CardCount = 8, MaxPips = 8;
+        const float Width = 880f;
+        static readonly string[] tabNames = { "UPGRADES", "DECK", "ACCENT", "WHEELS", "TRAIL", "PATTERN", "SHAPE" };
+        static readonly Color ownedColor = new Color(0.27f, 0.36f, 0.24f, 1f), ownedFocus = new Color(0.36f, 0.5f, 0.3f, 1f);
+
+        sealed class Card
+        {
+            public FacetPanel Back, Tile;
+            public Image Icon, Coin;
+            public Button Button;
+            public FocusStyle Focus;
+            public Text Title, State;
+            public readonly Image[] Pips = new Image[MaxPips];
+        }
+
+        readonly IShop shop;
+        readonly Func<IRider> rider;
+        readonly TabBar tabs;
+        readonly Card[] cards = new Card[CardCount];
+        readonly List<ShopItem> items = new List<ShopItem>();
+        readonly Button back, previous, next;
+        readonly Text coins, pageText, detailTitle, detail, message;
+        int page, focused = -1, shownCoins = -1;
+        float messageAge = 10f;
+        bool open;
+
+        public ShopScreen(Transform parent, IShop shop, Func<IRider> rider, Action goBack)
+        {
+            this.shop = shop;
+            this.rider = rider;
+            Screen = new UiScreen("Shop", parent, Color.clear, 0.1f);
+            var topLeft = new Vector2(0, 1);
+            FacetPanel panel = UiFactory.MakePanel("Panel", Screen.Root, PanelStyle.Stone, UiFactory.Slab);
+            UiFactory.Place(panel.rectTransform, new Vector2(0, 0.5f), new Vector2(50, 0), new Vector2(Width, 1000));
+            Text title = UiFactory.MakeText("Title", panel.transform, "BOARD SHOP", 56, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
+            UiFactory.Place(title.rectTransform, topLeft, new Vector2(40, -28), new Vector2(520, 66));
+            Image purse = UiFactory.MakeIcon("Purse", panel.transform, UiIcons.Get(UiIcon.Coin), UiFactory.Gold);
+            UiFactory.Place(purse.rectTransform, new Vector2(1, 1), new Vector2(-40, -38), new Vector2(44, 44));
+            coins = UiFactory.MakeText("Coins", panel.transform, "", 40, UiFactory.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
+            UiFactory.Place(coins.rectTransform, new Vector2(1, 1), new Vector2(-94, -34), new Vector2(240, 52));
+
+            for (int i = 0; i < CardCount; i++) cards[i] = MakeCard(panel.transform, i);
+
+            FacetPanel note = UiFactory.MakePanel("Detail", panel.transform, PanelStyle.Parchment, UiFactory.Parchment);
+            UiFactory.Place(note.rectTransform, topLeft, new Vector2(34, -716), new Vector2(Width - 68, 170));
+            detailTitle = UiFactory.MakeText("Title", note.transform, "", 30, UiFactory.Night, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Place(detailTitle.rectTransform, topLeft, new Vector2(24, -12), new Vector2(Width - 120, 40));
+            UiFactory.Fit(detailTitle, 18);
+            detail = UiFactory.MakeText("Text", note.transform, "", 25, UiFactory.ParchmentInk, TextAnchor.UpperLeft);
+            UiFactory.Place(detail.rectTransform, topLeft, new Vector2(24, -54), new Vector2(Width - 120, 66));
+            UiFactory.Fit(detail, 15);
+            message = UiFactory.MakeText("Message", note.transform, "", 26, UiFactory.ParchmentInk, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Place(message.rectTransform, topLeft, new Vector2(24, -122), new Vector2(Width - 120, 38));
+            UiFactory.Fit(message, 16);
+
+            back = UiFactory.MakeButton("Back", panel.transform, "BACK", () => goBack());
+            UiFactory.Place((RectTransform)back.transform, topLeft, new Vector2(34, -904), new Vector2(300, 66));
+            previous = UiFactory.MakeButton("Previous", panel.transform, "PREVIOUS", () => Turn(-1));
+            UiFactory.Place((RectTransform)previous.transform, topLeft, new Vector2(390, -904), new Vector2(180, 66));
+            pageText = UiFactory.MakeText("Page", panel.transform, "", 24, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UiFactory.Place(pageText.rectTransform, topLeft, new Vector2(576, -904), new Vector2(84, 66));
+            next = UiFactory.MakeButton("Next", panel.transform, "NEXT", () => Turn(1));
+            UiFactory.Place((RectTransform)next.transform, topLeft, new Vector2(666, -904), new Vector2(180, 66));
+
+            tabs = new TabBar(panel.transform, new Vector2(34, -104), Width - 68, 52, tabNames, _ => { page = 0; Fill(); });
+            Fill();
+        }
+
+        Card MakeCard(Transform parent, int index)
+        {
+            var left = new Vector2(0, 0.5f);
+            var topLeft = new Vector2(0, 1);
+            var card = new Card { Back = UiFactory.MakePanel("Card" + index, parent, PanelStyle.Block, UiFactory.Panel) };
+            Transform root = card.Back.transform;
+            UiFactory.Place(card.Back.rectTransform, topLeft, new Vector2(34 + index % 2 * 409, -176 - index / 2 * 132), new Vector2(401, 124));
+            card.Tile = UiFactory.MakePanel("Tile", root, PanelStyle.Block, Color.white);
+            UiFactory.Place(card.Tile.rectTransform, left, new Vector2(16, 0), new Vector2(90, 90));
+            card.Icon = UiFactory.MakeIcon("Icon", card.Tile.transform, null, Color.white);
+            UiFactory.Stretch(card.Icon.rectTransform, 13f);
+            card.Title = UiFactory.MakeText("Title", root, "", 27, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Place(card.Title.rectTransform, topLeft, new Vector2(120, -14), new Vector2(264, 38));
+            UiFactory.Fit(card.Title, 15);
+            for (int i = 0; i < MaxPips; i++)
+            {
+                card.Pips[i] = UiFactory.MakeFlat("Pip", root, UiFactory.Gold);
+                UiFactory.Place(card.Pips[i].rectTransform, topLeft, new Vector2(120 + i * 27, -58), new Vector2(21, 9));
+            }
+            card.Coin = UiFactory.MakeIcon("Coin", root, UiIcons.Get(UiIcon.Coin), UiFactory.Gold);
+            UiFactory.Place(card.Coin.rectTransform, topLeft, new Vector2(120, -78), new Vector2(28, 28));
+            card.State = UiFactory.MakeText("State", root, "", 25, UiFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Place(card.State.rectTransform, topLeft, new Vector2(154, -76), new Vector2(230, 32));
+            UiFactory.Fit(card.State, 15);
+            card.Button = UiFactory.MakeClickable(card.Back, () => Press(index));
+            card.Focus = card.Back.gameObject.AddComponent<FocusStyle>();
+            return card;
+        }
+
+        int PageCount => Mathf.Max(1, (items.Count + CardCount - 1) / CardCount);
+
+        void Turn(int step)
+        {
+            page = (page + step + PageCount) % PageCount;
+            Fill();
+        }
+
+        ShopItem ItemAt(int card)
+        {
+            int at = page * CardCount + card;
+            return card >= 0 && at < items.Count ? items[at] : null;
+        }
+
+        // ---- Showing ----
+
+        void Fill()
+        {
+            var category = (ShopCategory)(tabs != null ? tabs.Current : 0);
+            items.Clear();
+            IReadOnlyList<ShopItem> all = shop.Items;
+            if (all != null)
+                for (int i = 0; i < all.Count; i++)
+                    if (all[i] != null && all[i].Category == category) items.Add(all[i]);
+            page = Mathf.Clamp(page, 0, PageCount - 1);
+
+            int visible = 0;
+            for (int i = 0; i < CardCount; i++)
+            {
+                ShopItem item = ItemAt(i);
+                cards[i].Back.gameObject.SetActive(item != null);
+                if (item == null) continue;
+                visible++;
+                FillCard(cards[i], item);
+            }
+
+            if (shownCoins != shop.BankedCoins)
+            {
+                shownCoins = shop.BankedCoins;
+                coins.text = Hud.Format(shownCoins);
+            }
+            bool turning = PageCount > 1;
+            previous.gameObject.SetActive(turning);
+            next.gameObject.SetActive(turning);
+            pageText.text = turning ? Hud.Format(page + 1) + " / " + Hud.Format(PageCount) : "";
+            LinkCards(visible, turning);
+            focused = -1;   // the next Tick writes the details again
+        }
+
+        void LinkCards(int visible, bool turning)
+        {
+            Selectable tab = tabs?.Active;
+            for (int i = 0; i < visible; i++)
+            {
+                Selectable below = i + 2 < visible ? cards[i + 2].Button : i / 2 < (visible - 1) / 2 ? cards[visible - 1].Button
+                    : i % 2 == 1 && turning ? next : (Selectable)back;
+                UiFactory.Link(cards[i].Button, i >= 2 ? cards[i - 2].Button : tab, below,
+                    i % 2 == 1 ? cards[i - 1].Button : null, i % 2 == 0 && i + 1 < visible ? cards[i + 1].Button : null);
+            }
+            Selectable last = visible > 0 ? cards[visible - 1].Button : tab;
+            Selectable lastLeft = visible > 0 ? cards[(visible - 1) / 2 * 2].Button : tab;
+            UiFactory.Link(back, lastLeft, null, turning ? next : null, turning ? previous : null);
+            UiFactory.Link(previous, last, null, back, next);
+            UiFactory.Link(next, last, null, previous, back);
+            Selectable first = visible > 0 ? cards[0].Button : (Selectable)back;
+            tabs?.Link(first);
+            Screen.First = first;
+        }
+
+        static bool IsLook(ShopItem item) => item.Category != ShopCategory.Upgrade;
+
+        static bool Finished(ShopItem item) => IsLook(item) ? item.Owned : item.Level >= Mathf.Max(1, item.MaxLevel);
+
+        void FillCard(Card card, ShopItem item)
+        {
+            BoardStyle style = shop.Style;
+            Color deck = style != null ? style.Deck : UiFactory.Ember, accent = style != null ? style.Accent : UiFactory.Gold;
+            card.Icon.enabled = true;
+            switch (item.Category)
+            {
+                case ShopCategory.Upgrade:
+                    UiIcon icon = UiIcons.Guess(item.Id, item.Description);
+                    card.Icon.sprite = UiIcons.Get(icon);
+                    card.Icon.color = UiFactory.Night;
+                    card.Tile.color = UiIcons.FamilyColor(UiIcons.FamilyOf(icon));
+                    break;
+                case ShopCategory.Pattern:
+                    card.Icon.sprite = UiIcons.Pattern(item.Value);
+                    card.Icon.color = accent;
+                    card.Tile.color = deck;
+                    break;
+                case ShopCategory.Shape:
+                    card.Icon.sprite = UiIcons.Shape(item.Value);
+                    card.Icon.color = deck;
+                    card.Tile.color = UiFactory.Parchment;
+                    break;
+                default:
+                    card.Icon.enabled = false;
+                    card.Tile.color = Opaque(item.Swatch);
+                    break;
+            }
+
+            card.Title.text = item.Title ?? "";
+            int levels = !IsLook(item) && item.MaxLevel > 1 ? Mathf.Min(item.MaxLevel, MaxPips) : 0;
+            // More levels than pips: each pip then stands for a share of them.
+            int filled = levels == 0 ? 0 : item.MaxLevel <= MaxPips ? item.Level : Mathf.FloorToInt((float)item.Level / item.MaxLevel * MaxPips);
+            for (int i = 0; i < MaxPips; i++)
+            {
+                card.Pips[i].enabled = i < levels;
+                card.Pips[i].color = i < filled ? UiFactory.Gold : new Color(0f, 0f, 0f, 0.45f);
+            }
+
+            bool finished = Finished(item), worn = IsLook(item) && item.Equipped, affordable = shop.BankedCoins >= item.Cost;
+            card.Coin.enabled = !finished;
+            card.State.rectTransform.anchoredPosition = new Vector2(finished ? 120 : 154, -76);
+            card.State.text = worn ? "EQUIPPED" : finished ? (IsLook(item) ? "OWNED" : "MAXED OUT") : Hud.Format(item.Cost);
+            card.State.color = finished ? UiFactory.Mint : affordable ? UiFactory.Gold : UiFactory.Alarm;
+            card.Coin.color = affordable ? UiFactory.Gold : UiFactory.Alarm;
+            bool lit = worn || (finished && !IsLook(item));
+            card.Focus.Configure(card.Back, lit ? ownedColor : UiFactory.Panel, lit ? ownedFocus : UiFactory.Raised, null, Color.white, Color.white, 1.03f);
+        }
+
+        static Color Opaque(Color c) => new Color(c.r, c.g, c.b, 1f);
+
+        // ---- Buying ----
+
+        void Press(int index)
+        {
+            ShopItem item = ItemAt(index);
+            if (item == null) return;
+            string id = item.Id;
+            string title = item.Title;
+            if (Finished(item))
+            {
+                if (!IsLook(item)) Say("That one is as good as it gets.", UiFactory.ParchmentInk, UiSound.Denied);
+                else if (item.Equipped) Say("Already on your board.", UiFactory.ParchmentInk, UiSound.Confirm);
+                else if (shop.Equip(id)) Say(title + " is on your board.", UiFactory.ParchmentInk, UiSound.Confirm);
+                else Say("That could not be fitted.", UiFactory.ParchmentInk, UiSound.Denied);
+                return;
+            }
+
+            int missing = item.Cost - shop.BankedCoins;
+            if (missing > 0)
+            {
+                Say("Not enough coins. You need " + Hud.Format(missing) + " more.", new Color(0.72f, 0.12f, 0.08f), UiSound.Denied);
+                return;
+            }
+            bool look = IsLook(item);
+            if (!shop.Buy(id))
+            {
+                Say("That could not be bought.", UiFactory.ParchmentInk, UiSound.Denied);
+                return;
+            }
+            // A new look goes straight on. Harmless if the shop already did it.
+            if (look) shop.Equip(id);
+            Say(look ? "Yours, and on your board." : "Bought. It counts from your next run.", new Color(0.16f, 0.42f, 0.14f), UiSound.Purchase);
+        }
+
+        void Say(string words, Color color, UiSound sound)
+        {
+            message.text = words;
+            message.color = color;
+            messageAge = 0f;
+            UiSignals.Raise(sound);
+        }
+
+        void OnChanged() => Fill();
+
+        // ---- Page ----
+
+        public override void Open()
+        {
+            if (!open) shop.Changed += OnChanged;
+            open = true;
+            message.text = "";
+            tabs.Show(0);
+            base.Open();
+        }
+
+        public override void Close()
+        {
+            if (open)
+            {
+                shop.Changed -= OnChanged;
+                Wear(shop.Style);
+            }
+            open = false;
+            base.Close();
+        }
+
+        public override void Tick()
+        {
+            base.Tick();
+            if (tabs.Tick()) UiScreen.Select(Screen.First);
+
+            int now = FocusedCard();
+            if (now != focused)
+            {
+                if (focused != -1) message.text = "";
+                focused = now;
+                ShowDetail(ItemAt(now));
+            }
+
+            // The line shakes when it says no; the coins flash with it.
+            messageAge += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            bool refused = messageAge < 0.45f && message.color.r > 0.7f;
+            message.rectTransform.anchoredPosition = new Vector2(24f + (refused ? Mathf.Sin(messageAge * 60f) * 9f * (1f - messageAge / 0.45f) : 0f), -122f);
+            coins.color = refused ? UiFactory.Alarm : UiFactory.Gold;
+        }
+
+        int FocusedCard()
+        {
+            EventSystem system = EventSystem.current;
+            GameObject selected = system != null ? system.currentSelectedGameObject : null;
+            if (selected == null) return -2;
+            for (int i = 0; i < CardCount; i++)
+                if (cards[i].Back.gameObject == selected) return i;
+            return -2;
+        }
+
+        void ShowDetail(ShopItem item)
+        {
+            if (item == null)
+            {
+                detailTitle.text = items.Count == 0 ? "Nothing here yet" : tabNames[tabs.Current];
+                detail.text = "Coins from your runs are spent here. Looks are tried on as you browse.";
+                Wear(shop.Style);
+                return;
+            }
+            detailTitle.text = item.Title ?? "";
+            detail.text = item.Description ?? "";
+            Wear(TriedOn(item));
+        }
+
+        /// <summary>The player's board with this item on it, bought or not.</summary>
+        BoardStyle TriedOn(ShopItem item)
+        {
+            BoardStyle style = shop.Style;
+            if (style == null || !IsLook(item)) return style;
+            style = style.Copy();
+            switch (item.Category)
+            {
+                case ShopCategory.Deck: style.Deck = item.Swatch; break;
+                case ShopCategory.Accent: style.Accent = item.Swatch; break;
+                case ShopCategory.Wheels: style.Wheels = item.Swatch; break;
+                case ShopCategory.Trail: style.Trail = item.Swatch; break;
+                case ShopCategory.Pattern: style.Pattern = item.Value; break;
+                case ShopCategory.Shape: style.Shape = item.Value; break;
+            }
+            return style;
+        }
+
+        void Wear(BoardStyle style)
+        {
+            IRider wearer = rider();
+            if (style != null && UiFactory.Alive(wearer)) wearer.SetStyle(style);
+        }
+    }
+}

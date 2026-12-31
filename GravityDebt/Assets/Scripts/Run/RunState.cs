@@ -28,6 +28,15 @@ namespace GravityDebt.Run
         /// <summary>Upgrade id to stacks taken this run.</summary>
         public IReadOnlyDictionary<string, int> Owned => OwnedStacks;
 
+        /// <summary>Everything the owned upgrades, set bonuses and shop perks add to the rules.</summary>
+        public PerkSet Perks { get; } = new PerkSet();
+        /// <summary>Families whose set bonus is active.</summary>
+        public IReadOnlyList<Family> Sets => CompletedSets;
+        internal readonly List<Family> CompletedSets = new List<Family>();
+
+        /// <summary>Extra score in percent, earned by clearing districts without a bail.</summary>
+        public float CleanDistrictBonus { get; internal set; }
+
         internal void ClearOffers() => Offers = NoOffers;
     }
 }

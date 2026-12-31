@@ -26,6 +26,33 @@ namespace GravityDebt.UI
             return ToClip("Roll", data, 0.8f, Rate);
         }
 
+        /// <summary>A soft, breathy hiss with a slow surge: an edge through powder.</summary>
+        public static AudioClip RollSnow()
+        {
+            float[] hiss = LoopNoise(500f, 2400f, 13), body = LoopNoise(90f, 380f, 14);
+            var data = new float[hiss.Length];
+            for (int i = 0; i < data.Length; i++)
+            {
+                double t = (double)i / Rate;
+                data[i] = (0.7f * hiss[i] + 0.35f * body[i]) * (0.82f + 0.18f * Sine(1.5, t));
+            }
+            return ToClip("RollSnow", data, 0.75f, Rate);
+        }
+
+        /// <summary>Dry and grainy, broken up by quick uneven gaps.</summary>
+        public static AudioClip RollSand()
+        {
+            float[] grain = LoopNoise(1500f, 5200f, 15), drag = LoopNoise(140f, 800f, 16);
+            var data = new float[grain.Length];
+            for (int i = 0; i < data.Length; i++)
+            {
+                double t = (double)i / Rate;
+                float scatter = 0.6f + 0.4f * Sine(31, t) * Sine(13, t);
+                data[i] = 0.6f * grain[i] * scatter + 0.45f * drag[i];
+            }
+            return ToClip("RollSand", data, 0.75f, Rate);
+        }
+
         public static AudioClip Wind() => ToClip("Wind", LoopNoise(180f, 1100f, 21), 0.8f, Rate);
 
         public static AudioClip Thrust() => ToClip("Thrust", LoopNoise(90f, 700f, 31), 0.8f, Rate);
@@ -112,8 +139,70 @@ namespace GravityDebt.UI
         public static AudioClip Locked() => Shot("Locked", 0.3f, 0.6f, t =>
             (Sine(104, t) + 0.8f * Sine(111, t) + 0.2f * Sine(317, t)) * Decay(t, 13));
 
-        /// <summary>One slow swell at 220 Hz. The pad plays it at other pitches.</summary>
-        public static AudioClip PadNote()
+        /// <summary>Air rushing past one ear.</summary>
+        public static AudioClip NearMiss()
+        {
+            var noise = new System.Random(55);
+            float low = 0f, slow = 0f;
+            return Shot("NearMiss", 0.45f, 0.7f, t =>
+            {
+                float bump = (float)Math.Exp(-Math.Pow((t - 0.13) / 0.075, 2));
+                low += (Noise(noise) - low) * (0.08f + 0.35f * bump);
+                slow += (low - slow) * 0.03f;
+                return (low - slow) * bump * 2f + 0.25f * Sweep(t, 340, 520, 9) * bump;
+            });
+        }
+
+        public static AudioClip Booster()
+        {
+            var noise = new System.Random(56);
+            float low = 0f;
+            return Shot("Booster", 0.8f, 0.75f, t =>
+            {
+                low += (Noise(noise) - low) * 0.15f;
+                // Climbs from 160 Hz.
+                double phase = Tau * (160.0 * t + 330.0 * t * t);
+                float body = (float)Math.Sin(phase) + 0.4f * (float)Math.Sin(phase * 2.0) + 0.2f * (float)Math.Sin(phase * 3.0);
+                return Math.Min(1f, t / 0.03f) * (0.6f * body * Decay(t, 4.5f) + 1.4f * low * Decay(t, 6f));
+            });
+        }
+
+        public static AudioClip EnemyDestroyed()
+        {
+            var noise = new System.Random(57);
+            float low = 0f;
+            return Shot("EnemyDestroyed", 0.6f, 0.8f, t =>
+            {
+                low += (Noise(noise) - low) * 0.35f;
+                float crunch = low * (Decay(t, 26) + 0.6f * (t > 0.07f ? Decay(t - 0.07f, 30) : 0f) + 0.4f * (t > 0.15f ? Decay(t - 0.15f, 24) : 0f));
+                return 1.3f * crunch + 0.7f * Sweep(t, 70, 260, 14) * Decay(t, 11);
+            });
+        }
+
+        public static AudioClip Slam()
+        {
+            var noise = new System.Random(58);
+            float low = 0f;
+            return Shot("Slam", 0.9f, 0.9f, t =>
+            {
+                low += (Noise(noise) - low) * 0.06f;
+                return Sweep(t, 38, 95, 16) * Decay(t, 6) + 1.8f * low * Decay(t, 9);
+            });
+        }
+
+        /// <summary>A knock on wood, then two rising bells.</summary>
+        public static AudioClip Purchase() => Shot("Purchase", 0.9f, 0.65f, t =>
+            1.2f * Sweep(t, 150, 90, 40) * Decay(t, 38) + Bell(t, 0.07f, 659.3) + Bell(t, 0.17f, 987.8));
+
+        public static AudioClip MenuMove() => Shot("MenuMove", 0.07f, 0.5f, t => Sweep(t, 620, 240, 60) * Decay(t, 75));
+
+        public static AudioClip Confirm() => Shot("Confirm", 0.25f, 0.5f, t =>
+            Sweep(t, 210, 160, 45) * Decay(t, 30) + (t > 0.05f ? 0.8f * Sine(560, t) * Decay(t - 0.05f, 26) : 0f));
+
+        // ---- Music. Four tones; each is played at other pitches. ----
+
+        /// <summary>One slow swell at 220 Hz. Tones: 0 warm, 1 glass, 2 reed, 3 hollow.</summary>
+        public static AudioClip PadNote(int tone)
         {
             const int rate = 22050;
             const float seconds = 9f;
@@ -122,11 +211,41 @@ namespace GravityDebt.UI
             {
                 double t = (double)i / rate;
                 double envelope = Math.Sin(Math.PI * i / (data.Length - 1));
-                data[i] = (float)(envelope * envelope) * (Sine(220, t) + 0.7f * Sine(220.6, t) + 0.35f * Sine(110.1, t)
-                    + 0.16f * Sine(440.7, t) + 0.07f * Sine(661, t) * (0.6f + 0.4f * Sine(0.31, t)));
+                float wave;
+                switch (tone)
+                {
+                    case 1:
+                        wave = 0.7f * Sine(220, t) + 0.45f * Sine(440.8, t) + 0.2f * Sine(661.5, t) * (0.6f + 0.4f * Sine(0.7, t))
+                            + 0.1f * Sine(1104, t) * (0.5f + 0.5f * Sine(1.1, t));
+                        break;
+                    case 2:
+                        wave = 0.7f * Sine(220, t) + 0.4f * Sine(440.3, t) + 0.3f * Sine(660.2, t) + 0.17f * Sine(880.7, t) + 0.1f * Sine(1100.4, t);
+                        wave *= 0.9f + 0.1f * Sine(4.2, t);
+                        break;
+                    case 3:
+                        wave = 0.8f * Sine(220, t) + 0.5f * Sine(110.2, t) + 0.28f * Sine(660.5, t) + 0.12f * Sine(1100.8, t);
+                        break;
+                    default:
+                        wave = Sine(220, t) + 0.7f * Sine(220.6, t) + 0.35f * Sine(110.1, t)
+                            + 0.16f * Sine(440.7, t) + 0.07f * Sine(661, t) * (0.6f + 0.4f * Sine(0.31, t));
+                        break;
+                }
+                data[i] = (float)(envelope * envelope) * wave;
             }
-            return ToClip("PadNote", data, 0.8f, rate);
+            return ToClip("PadNote" + tone, data, 0.8f, rate);
         }
+
+        /// <summary>A short plucked note at 220 Hz, in the same four tones.</summary>
+        public static AudioClip Pluck(int tone) => Shot("Pluck" + tone, 1.3f, 0.7f, t =>
+        {
+            switch (tone)
+            {
+                case 1: return Sine(220, t) * Decay(t, 3.5f) + 0.5f * Sine(607, t) * Decay(t, 8) + 0.2f * Sine(1188, t) * Decay(t, 14);
+                case 2: return (Sine(220, t) + 0.5f * Sine(440, t) + 0.35f * Sine(660, t) + 0.2f * Sine(880, t) * Decay(t, 6)) * Decay(t, 6);
+                case 3: return (Sine(220, t) + 0.35f * Sine(660, t) * Decay(t, 8) + 0.2f * Sine(1100, t) * Decay(t, 14)) * Decay(t, 5);
+                default: return Sine(220, t) * Decay(t, 4.5f) + 0.4f * Sine(440.5, t) * Decay(t, 7) + 0.12f * Sine(880, t) * Decay(t, 16);
+            }
+        });
 
         // ---- Building blocks ----
 

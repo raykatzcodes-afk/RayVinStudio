@@ -13,8 +13,9 @@ namespace GravityDebt.Run
 
         public MetaStore(string path) { this.path = path; }
 
-        public static MetaStore Default() =>
-            new MetaStore(Path.Combine(Application.persistentDataPath, "progress.json"));
+        /// <summary>The player's save. Automated batch-mode runs get a file of their own, so they never touch it.</summary>
+        public static MetaStore Default() => new MetaStore(Path.Combine(Application.persistentDataPath,
+            Application.isBatchMode ? "progress-automated.json" : "progress.json"));
 
         /// <summary>Never throws: falls back to the backup, then to fresh progress.</summary>
         public MetaProgress Load()

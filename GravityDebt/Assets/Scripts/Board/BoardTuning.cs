@@ -1,4 +1,5 @@
 using System;
+using GravityDebt.Core;
 
 namespace GravityDebt.Board
 {
@@ -17,7 +18,6 @@ namespace GravityDebt.Board
         public float InvertedMinSpeed = 4f;
 
         // Rolling
-        public float RollingDrag = 0.15f;       // m/s^2
         public float AirDrag = 0.0015f;         // 1/m
         public float BrakeDeceleration = 9f;
         public float PushPeriod = 0.7f;
@@ -26,7 +26,6 @@ namespace GravityDebt.Board
         public float CarveLoss = 0.02f;         // speed fraction lost per radian turned
         public float GripToLateralG = 1.8f;     // Grip * this = most sideways m/s^2 a carve can hold
         public float MaxSpeed = 45f;
-        public float SlideFriction = 5.5f;
         public float SlideGrip = 0.8f;
         public float SlideMaxAngle = 80f;
         public float SlideMinSpeed = 3f;
@@ -37,21 +36,26 @@ namespace GravityDebt.Board
 
         // Air
         public float GravityScale = 1f;
-        public float MinPop = 0.45f;            // pop share at zero strength
-        public float CoyoteTime = 0.1f;
-        public float PopBuffer = 0.15f;
+        public float FallGravity = 1.35f;       // times gravity on the way down from a pop
+        public float PopScale = 1.1f;           // times PopSpeed
+        public float MinPop = 0.72f;            // pop share at zero strength; enough air for any single flip
+        public float CoyoteTime = 0.12f;
+        public float PopBuffer = 0.25f;          // no shorter than the quickest flip, so a late flick always does something
         public float VertNormalY = 0.4f;        // steeper launch surfaces send you straight up
         public float VertDrift = 0.35f;         // m/s away from the wall, so you come back onto it
-        public float AirAlignRate = 150f;       // deg/s toward the expected landing surface
-        public float AirPitchMax = 24f;
-        public float HeadingAssist = 120f;      // deg/s when not spinning
-        public float SpinAcceleration = 1500f;  // deg/s^2
-        public float WallBailSpeed = 8f;
+        public float AirPitchMax = 18f;
+        public float SpinDeadZone = 0.25f;      // less steering than this only drifts
+        public float SpinAcceleration = 2600f;  // deg/s^2
+        public float SettleTime = 0.18f;        // s of straightening out after a landing
         public float SketchySpeedKeep = 0.78f;
         public float UnstickTime = 1f;
 
         // Grinding
-        public float RailSnapRadius = 0.55f;
+        public float RailSnapRadius = 0.6f;     // metres to the side
+        public float RailSnapAbove = 0.55f;
+        public float RailSnapBelow = 0.35f;
+        public float RailPullRadius = 1.3f;     // falling this close to a rail bends the path toward it
+        public float RailPull = 14f;            // m/s^2
         public float RailMaxRise = 1.5f;        // rising faster than this never snaps
         public float RailCooldown = 0.35f;
         public float RailRideHeight = 0.06f;
@@ -59,6 +63,27 @@ namespace GravityDebt.Board
         public float BalanceControl = 3.2f;
         public float BalanceInstability = 0.6f;
         public float BalanceInstabilityGrowth = 0.3f;
+
+        // Manuals
+        public float ManualControl = 2.6f;
+        public float ManualInstability = 0.3f;
+        public float ManualInstabilityGrowth = 0.12f;
+        public float ManualMinSpeed = 1.2f;
+
+        // Abilities
+        public float DoublePopShare = 0.95f;    // of a full pop
+        public float DashSpeed = 6f;            // m/s added
+        public float DashImmunity = 0.45f;
+        public float ShieldRecharge = 12f;
+        public float SpawnImmunity = 1.5f;
+        public float HitImmunity = 1.2f;
+        public float SlamImpact = 7.5f;         // m/s into the ground that makes a slam
+        public float SlowFallGravity = 0.4f;
+        public float SlowFallSpeed = 5f;
+        public float WallRideTime = 1f;
+        public float WallRideMinSpeed = 4f;
+        public float WallRideGravity = 0.25f;
+        public float GrindRushAcceleration = 3f;
 
         // Rocketboard
         public float BoostTopSpeed = 1.7f;      // times TopSpeed
@@ -79,7 +104,22 @@ namespace GravityDebt.Board
         public float BailFriction = 5f;
         public float SafeSpotInterval = 0.75f;
 
-        public LandingLimits Landing = new LandingLimits();
         public GlideSettings Glide = new GlideSettings();
+    }
+
+    /// <summary>How each surface rides on wheels, a snowboard or a sandboard. Hovering boards ignore it.</summary>
+    public sealed class SurfaceFeel
+    {
+        public float RollingDrag = 0.15f;       // m/s^2
+        public float Grip = 1f, Push = 1f, CarveLoss = 1f, Brake = 1f;      // multipliers
+        public float SlideFriction = 5.5f;      // m/s^2
+
+        static readonly SurfaceFeel street = new SurfaceFeel();
+        static readonly SurfaceFeel snow = new SurfaceFeel
+        { RollingDrag = 0.04f, Grip = 0.8f, Push = 0.95f, CarveLoss = 0.5f, Brake = 0.8f, SlideFriction = 4f };
+        static readonly SurfaceFeel sand = new SurfaceFeel
+        { RollingDrag = 0.3f, Grip = 0.5f, CarveLoss = 1.4f, Brake = 0.9f, SlideFriction = 5f };
+
+        public static SurfaceFeel For(RideKind kind) => kind == RideKind.Snow ? snow : kind == RideKind.Sand ? sand : street;
     }
 }

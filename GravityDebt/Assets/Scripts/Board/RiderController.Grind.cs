@@ -8,14 +8,14 @@ namespace GravityDebt.Board
     {
         GrindRail rail;
         GrindType grindType;
-        float railAlong, railLength, grindSpeed, grindTime, railCooldown, balance, wobbleSeed, grindPitch;
+        float railAlong, railLength, grindSpeed, grindTime, railCooldown, balance, wobbleSeed;
         int railDirection = 1;
         Vector3 grindDrive;     // velocity plus the pull that holds us on the line
 
         void ResetGrind()
         {
             rail = null;
-            railAlong = railLength = grindSpeed = grindTime = railCooldown = balance = grindPitch = 0f;
+            railAlong = railLength = grindSpeed = grindTime = railCooldown = balance = 0f;
             railDirection = 1;
             grindDrive = Vector3.zero;
         }
@@ -23,7 +23,7 @@ namespace GravityDebt.Board
         bool TryStartGrind()
         {
             railCooldown -= Time.fixedDeltaTime;
-            if (railCooldown > 0f || velocity.y > Tuning.RailMaxRise || FlipRemaining > 100f) return false;
+            if (railCooldown > 0f || velocity.y > Tuning.RailMaxRise || flip.Remaining > help.RailFlipLimit || wallRiding) return false;
 
             IReadOnlyList<GrindRail> rails = GrindRail.Active;
             Vector3 foot = body.position;
@@ -35,7 +35,7 @@ namespace GravityDebt.Board
                 if (rails[i] == null || !RailMath.Closest(rails[i].Points, foot, out RailPoint p)) continue;
                 if (p.Separation >= bestSeparation || p.Separation > 1f) continue;
                 Vector3 offset = foot - p.Point;
-                if (offset.y < -0.3f || offset.y > Tuning.RailSnapRadius) continue;
+                if (offset.y < -Tuning.RailSnapBelow || offset.y > Tuning.RailSnapAbove) continue;
                 offset.y = 0f;
                 if (offset.magnitude > Tuning.RailSnapRadius) continue;
                 float alongSpeed = Mathf.Abs(Vector3.Dot(velocity, p.Tangent));
@@ -54,29 +54,29 @@ namespace GravityDebt.Board
             // Already at the far end: nothing left to grind.
             if (railDirection > 0 ? railLength - railAlong < 0.2f : railAlong < 0.2f) { rail = null; return false; }
 
-            if (flip != FlipType.None) FinishFlip();
+            if (flip.Active) FinishFlip();
+            queued = FlipType.None;
             Vector3 travel = best.Tangent * railDirection;
             grindSpeed = Mathf.Abs(signed);
             grindTime = 0f;
             Vector3 right = Vector3.Cross(Vector3.up, travel).normalized;
-            balance = Mathf.Clamp(Vector3.Dot(foot - best.Point, right) * 0.4f, -0.2f, 0.2f);
+            float from = Vector3.Dot(foot - best.Point - (velocity - travel * Vector3.Dot(velocity, travel)) * 0.1f, right);
+            balance = Mathf.Clamp(Vector3.Dot(foot - best.Point, right) * 0.3f, -0.15f, 0.15f);
             wobbleSeed = Random.value * 10f;
 
             float across = LandingJudge.FoldHeading(Vector3.Angle(Nose, travel));
-            if (across > 40f) grindType = GrindType.Boardslide;
-            else if (command.Lean > 0.5f) grindType = GrindType.Nosegrind;
-            else if (command.Lean < -0.5f) grindType = GrindType.FiveO;
-            else grindType = GrindType.FiftyFifty;
-            grindPitch = grindType == GrindType.Nosegrind ? 1f : grindType == GrindType.FiveO ? -1f : 0f;
+            bool noseOver = Vector3.Dot(Nose * (Vector3.Dot(Nose, travel) >= 0f ? 1f : -1f), right) * from < 0f;
+            grindType = TrickNamer.PickGrind(across, noseOver, command.Lean, command.Steer * (from >= 0f ? 1f : -1f));
             facing = Vector3.Dot(Nose, travel) >= 0f ? 1 : -1;
 
             state = RiderState.Grinding;
             heldGrab = GrabType.None;
-            vertAir = false;
             spinRate = 0f;
             velocity = travel * grindSpeed;
             grindDrive = velocity;
+            vertAir = false;
             combo.BeginGrind(grindType);
+            visual.Land(2f);
             GameEvents.RaiseTrickStarted(TrickNamer.GrindName(grindType));
             return true;
         }
@@ -85,18 +85,16 @@ namespace GravityDebt.Board
         {
             if (rail == null || !RailMath.PointAt(rail.Points, railAlong, out _, out Vector3 tangent))
             {
-                LeaveRail(Vector3.zero, false);
+                LeaveRail(Vector3.zero);
                 return;
             }
             Vector3 travel = tangent * railDirection;
-            if (command.HasFlick && command.Flick.Strength > 0f)
+            if (command.WantsPop)
             {
-                float pop = stats[StatId.PopSpeed] * Mathf.Lerp(Tuning.MinPop, 1f, command.Flick.Strength);
+                float pop = PopMath.Speed(stats[StatId.PopSpeed], command.Flick.Strength, Tuning);
                 Vector3 right = Vector3.Cross(Vector3.up, travel).normalized;
-                FlipType type = command.Flick.Flip;
                 velocity = travel * grindSpeed;
-                LeaveRail(Vector3.up * pop + right * (command.Steer * 2f), true);
-                if (type != FlipType.None) StartFlip(type);
+                LeaveRail(Vector3.up * pop + right * (command.Steer * 2.5f), command.Flick);
                 return;
             }
 
@@ -104,6 +102,11 @@ namespace GravityDebt.Board
             combo.HoldGrind(dt);
             grindSpeed += Vector3.Dot(Gravity, travel) * dt;
             grindSpeed -= stats[StatId.GrindFriction] * dt;
+            if (stats.Has(Ability.GrindRush))
+            {
+                if (grindSpeed < stats[StatId.TopSpeed] * 1.4f) grindSpeed += Tuning.GrindRushAcceleration * dt;
+                fuel = Mathf.Min(1f, fuel + 0.4f * dt);
+            }
             velocity = travel * grindSpeed;
             ApplyBoost(travel, dt);
             grindSpeed = Mathf.Min(Vector3.Dot(velocity, travel), Tuning.MaxSpeed);
@@ -115,7 +118,7 @@ namespace GravityDebt.Board
                 Vector3 side = Vector3.Cross(Vector3.up, travel).normalized;
                 Vector3 nudge = ended ? Vector3.up * 0.4f : side * (balance >= 0f ? 1f : -1f);
                 velocity = travel * Mathf.Max(0f, grindSpeed);
-                LeaveRail(nudge, false);
+                LeaveRail(nudge);
                 return;
             }
 
@@ -126,37 +129,81 @@ namespace GravityDebt.Board
             Vector3 miss = target - velocity * dt - body.position;
             if (miss.magnitude > 1.3f)      // something solid is in the way
             {
-                LeaveRail(Vector3.zero, false);
+                LeaveRail(Vector3.zero);
                 return;
             }
             grindDrive = velocity + miss * 12f;
 
             Vector3 up = Vector3.ProjectOnPlane(Vector3.up, travel);
             up = up.sqrMagnitude > 1e-4f ? up.normalized : Up;
-            Vector3 nose = grindType == GrindType.Boardslide ? Vector3.Cross(up, travel) : travel;
+            Vector3 nose = GrindNose(up, travel);
             if (Vector3.Dot(nose, Nose) < 0f) nose = -nose;
             rotation = Quaternion.RotateTowards(rotation, Quaternion.LookRotation(nose, up), 540f * dt);
 
-            StepBalance(dt);
+            StepBalance(travel, dt);
         }
 
-        void StepBalance(float dt)
+        Vector3 GrindNose(Vector3 up, Vector3 travel)
+        {
+            if (TrickNamer.IsSlide(grindType)) return Vector3.Cross(up, travel);
+            float skew = grindType == GrindType.Crooked ? 18f : grindType == GrindType.Smith ? 10f
+                : grindType == GrindType.Feeble ? -12f : 0f;
+            return Quaternion.AngleAxis(skew, up) * travel;
+        }
+
+        /// <summary>
+        /// Bends a falling path toward a rail that runs the rider's way. It only closes the sideways gap, fades with
+        /// distance and lets go the moment the player steers away, so rails help without grabbing.
+        /// </summary>
+        void PullTowardRail(float dt)
+        {
+            if (railCooldown > 0f || velocity.y > 0.5f || wallRiding) return;
+            IReadOnlyList<GrindRail> rails = GrindRail.Active;
+            Vector3 best = Vector3.zero;
+            float nearest = Tuning.RailPullRadius;
+            for (int i = 0; i < rails.Count; i++)
+            {
+                if (rails[i] == null || !RailMath.Closest(rails[i].Points, body.position + velocity * 0.1f, out RailPoint p)) continue;
+                Vector3 gap = p.Point - (body.position + velocity * 0.1f);
+                if (gap.y > 0.3f || gap.y < -1.6f) continue;
+                Vector3 flatTangent = Vector3.ProjectOnPlane(p.Tangent, Vector3.up).normalized;
+                Vector3 course = Vector3.ProjectOnPlane(velocity, Vector3.up);
+                if (course.magnitude < 2f || Mathf.Abs(Vector3.Dot(course.normalized, flatTangent)) < 0.6f) continue;
+                Vector3 side = Vector3.ProjectOnPlane(new Vector3(gap.x, 0f, gap.z), flatTangent);
+                // Past an end the closest point is behind or ahead, not beside.
+                if (new Vector3(gap.x, 0f, gap.z).magnitude - side.magnitude > 0.3f || side.magnitude >= nearest) continue;
+                nearest = side.magnitude;
+                best = side;
+            }
+            if (nearest >= Tuning.RailPullRadius || nearest < 0.02f) return;
+            Vector3 direction = best / nearest;
+            Vector3 right = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(velocity, Vector3.up)).normalized;
+            if (command.Steer * Vector3.Dot(right, direction) < -0.3f) return;
+            float wanted = Mathf.Min(nearest * 6f, 3f);
+            float closing = Vector3.Dot(velocity, direction);
+            float most = Tuning.RailPull * (1f - 0.5f * nearest / Tuning.RailPullRadius) * dt;
+            velocity += direction * Mathf.Clamp(wanted - closing, -most, most);
+        }
+
+        void StepBalance(Vector3 travel, float dt)
         {
             if (!input.Listening) return;   // nobody is steering, so nobody should fall
-            float instability = Tuning.BalanceInstability + Tuning.BalanceInstabilityGrowth * grindTime;
-            float wobble = (Mathf.PerlinNoise(wobbleSeed, grindTime * 1.5f) - 0.5f) * 0.8f;
+            float instability = (Tuning.BalanceInstability + Tuning.BalanceInstabilityGrowth * grindTime) * help.Wobble;
+            float wobble = (Mathf.PerlinNoise(wobbleSeed, grindTime * 1.5f) - 0.5f) * 0.8f * help.Wobble;
             balance += (balance * instability + wobble + command.Steer * Tuning.BalanceControl) * dt;
-            if (Mathf.Abs(balance) >= 1f) Bail();
+            if (Mathf.Abs(balance) < 1f) return;
+            if (help.FallsOffBalance) { Bail(); return; }
+            lineCleanliness = Mathf.Min(lineCleanliness, 0.5f);
+            LeaveRail(Vector3.Cross(Vector3.up, travel).normalized * (1.6f * Mathf.Sign(balance)));
         }
 
-        void LeaveRail(Vector3 extra, bool wasPopped)
+        /// <param name="flick">The flick that popped off, or default when rolling off.</param>
+        void LeaveRail(Vector3 extra, Flick flick = default)
         {
             rail = null;
             velocity += extra;
             groundNormal = Vector3.up;
-            BeginAir(wasPopped);
-            // A rail exit is not solid ground, so no late second pop from thin air.
-            popped = true;
+            BeginAir(flick.IsPop, flick);   // rolling off leaves a moment for a late pop, like any edge
             railCooldown = Tuning.RailCooldown;
         }
     }

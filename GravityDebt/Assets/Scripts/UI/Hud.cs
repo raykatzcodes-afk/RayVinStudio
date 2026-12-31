@@ -11,7 +11,7 @@ namespace GravityDebt.UI
     {
         const float PopupSeconds = 2.2f, NoticeSeconds = 4f;
         const int LowTimeSeconds = 15;
-        static readonly string[] smallNumbers = new string[400];
+        static readonly string[] smallNumbers = new string[2000], clock = new string[1200];
 
         sealed class Popup
         {
@@ -22,20 +22,29 @@ namespace GravityDebt.UI
         }
 
         public readonly GameObject Root;
-        readonly Text score, time, district, coins, speed, trick, notice, noticeSub, gateDistance;
+        readonly Text score, time, district, coins, speed, trick, notice, noticeSub, gateLabel, gateDistance, gateUnit;
         readonly Image scoreFill, boostFill;
-        readonly GameObject boostRoot, gateChip;
+        readonly GameObject boostRoot;
+        readonly FacetPanel gateChip;
         readonly RectTransform healthRow, gateArrow;
+        readonly Image gateArrowImage;
+        readonly PlaceIntro intro;
+        readonly ShoutFeed shouts;
+        readonly ComboMeter combo;
+        readonly AbilityChips abilities;
+        readonly TrickStrip strip;
         readonly CanvasGroup noticeGroup;
-        readonly List<Image> pips = new List<Image>();
+        readonly List<FacetPanel> pips = new List<FacetPanel>();
         readonly Popup[] popups = new Popup[4];
 
         int shownScore, shownGoal, shownSeconds, shownDepth, shownCoins, shownSpeed, shownHealth, shownMaxHealth, shownDistance;
         float shownBoost, noticeAge = NoticeSeconds, groundedFor;
         string districtName, shownDistrictName;
         Vector3? exitPosition;
+        RideKind rideKind;
         Popup awaitingScore;
-        bool goalMet;
+        bool goalMet, introPending;
+        int landed;
 
         public Hud(Transform parent)
         {
@@ -48,65 +57,72 @@ namespace GravityDebt.UI
             var bottomRight = new Vector2(1, 0);
             var bottomCentre = new Vector2(0.5f, 0);
 
-            Image scorePanel = UiFactory.MakePanel("Score", root, UiFactory.Panel);
+            FacetPanel scorePanel = UiFactory.MakePanel("Score", root, PanelStyle.Plank, UiFactory.Panel);
             UiFactory.Place(scorePanel.rectTransform, topLeft, new Vector2(40, -36), new Vector2(430, 128));
             Text scoreLabel = UiFactory.MakeText("Label", scorePanel.transform, "DEBT PAID", 22, UiFactory.Muted,
                 TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiFactory.Place(scoreLabel.rectTransform, topLeft, new Vector2(24, -14), new Vector2(380, 28));
+            UiFactory.Place(scoreLabel.rectTransform, topLeft, new Vector2(30, -12), new Vector2(370, 28));
             score = UiFactory.MakeText("Value", scorePanel.transform, "", 40, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiFactory.Place(score.rectTransform, topLeft, new Vector2(24, -44), new Vector2(380, 46));
+            UiFactory.Place(score.rectTransform, topLeft, new Vector2(30, -40), new Vector2(370, 48));
+            UiFactory.Fit(score, 22);
             scoreFill = UiFactory.MakeBar("Progress", scorePanel.transform, UiFactory.Ember, out RectTransform scoreTrack);
-            UiFactory.Place(scoreTrack, topLeft, new Vector2(24, -100), new Vector2(382, 10));
+            UiFactory.Place(scoreTrack, topLeft, new Vector2(30, -94), new Vector2(370, 16));
 
-            time = UiFactory.MakeText("Time", root, "", 72, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
+            time = UiFactory.Outlined(UiFactory.MakeText("Time", root, "", 72, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold), 3f);
             UiFactory.Place(time.rectTransform, topCentre, new Vector2(0, -30), new Vector2(400, 80));
-            district = UiFactory.MakeText("District", root, "", 26, UiFactory.Muted);
+            district = UiFactory.Outlined(UiFactory.MakeText("District", root, "", 26, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold), 2f);
             UiFactory.Place(district.rectTransform, topCentre, new Vector2(0, -112), new Vector2(900, 34));
 
-            Image gate = UiFactory.MakePanel("GateChip", root, UiFactory.Mint);
-            UiFactory.Place(gate.rectTransform, topCentre, new Vector2(0, -156), new Vector2(360, 54));
-            gateChip = gate.gameObject;
-            gateDistance = UiFactory.MakeText("Text", gate.transform, "GATE OPEN", 28, UiFactory.Night,
-                TextAnchor.MiddleCenter, FontStyle.Bold);
-            UiFactory.Stretch(gateDistance.rectTransform);
-            Image arrow = UiFactory.MakePanel("Arrow", gate.transform, UiFactory.Night, false);
-            arrow.sprite = UiFactory.ArrowSprite;
-            gateArrow = arrow.rectTransform;
-            UiFactory.Place(gateArrow, new Vector2(0.5f, 0.5f), new Vector2(-148, 0), new Vector2(32, 32));
+            gateChip = UiFactory.MakePanel("GateChip", root, PanelStyle.Block, UiFactory.Slab);
+            UiFactory.Place(gateChip.rectTransform, topCentre, new Vector2(0, -156), new Vector2(380, 54));
+            gateArrowImage = UiFactory.MakeIcon("Arrow", gateChip.transform, UiFactory.ArrowSprite, UiFactory.Paper);
+            gateArrow = gateArrowImage.rectTransform;
+            UiFactory.Place(gateArrow, new Vector2(0.5f, 0.5f), new Vector2(-158, 0), new Vector2(32, 32));
+            gateLabel = UiFactory.MakeText("Label", gateChip.transform, "", 26, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Place(gateLabel.rectTransform, new Vector2(0, 0.5f), new Vector2(58, 0), new Vector2(200, 40));
+            gateDistance = UiFactory.MakeText("Distance", gateChip.transform, "", 28, UiFactory.Paper, TextAnchor.MiddleRight, FontStyle.Bold);
+            UiFactory.Place(gateDistance.rectTransform, new Vector2(1, 0.5f), new Vector2(-46, 0), new Vector2(90, 40));
+            gateUnit = UiFactory.MakeText("Unit", gateChip.transform, "m", 24, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiFactory.Place(gateUnit.rectTransform, new Vector2(1, 0.5f), new Vector2(-14, 0), new Vector2(26, 40));
 
-            Image vitals = UiFactory.MakePanel("Vitals", root, UiFactory.Panel);
+            FacetPanel vitals = UiFactory.MakePanel("Vitals", root, PanelStyle.Plank, UiFactory.Panel);
             UiFactory.Place(vitals.rectTransform, topRight, new Vector2(-40, -36), new Vector2(340, 110));
             healthRow = UiFactory.NewRect("Health", vitals.transform);
             UiFactory.Place(healthRow, topRight, new Vector2(-22, -18), new Vector2(296, 30));
             coins = UiFactory.MakeText("Coins", vitals.transform, "", 30, UiFactory.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
             UiFactory.Place(coins.rectTransform, topRight, new Vector2(-22, -60), new Vector2(296, 36));
 
-            speed = UiFactory.MakeText("Speed", root, "", 72, UiFactory.Paper, TextAnchor.MiddleRight, FontStyle.Bold);
+            speed = UiFactory.Outlined(UiFactory.MakeText("Speed", root, "", 72, UiFactory.Paper, TextAnchor.MiddleRight, FontStyle.BoldAndItalic), 3f);
             UiFactory.Place(speed.rectTransform, bottomRight, new Vector2(-140, 70), new Vector2(260, 80));
-            Text unit = UiFactory.MakeText("Unit", root, "km/h", 28, UiFactory.Muted, TextAnchor.MiddleLeft);
+            Text unit = UiFactory.Outlined(UiFactory.MakeText("Unit", root, "km/h", 28, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold), 2f);
             UiFactory.Place(unit.rectTransform, bottomRight, new Vector2(-40, 78), new Vector2(86, 40));
             RectTransform boost = UiFactory.NewRect("Boost", root);
             UiFactory.Place(boost, bottomRight, new Vector2(-40, 36), new Vector2(360, 24));
             boostRoot = boost.gameObject;
-            Text boostLabel = UiFactory.MakeText("Label", boost, "BOOST", 20, UiFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
+            Text boostLabel = UiFactory.Outlined(UiFactory.MakeText("Label", boost, "BOOST", 20, UiFactory.Paper, TextAnchor.MiddleLeft, FontStyle.Bold), 2f);
             UiFactory.Place(boostLabel.rectTransform, new Vector2(0, 0.5f), Vector2.zero, new Vector2(80, 24));
             boostFill = UiFactory.MakeBar("Bar", boost, UiFactory.Mint, out RectTransform boostTrack);
             UiFactory.Place(boostTrack, new Vector2(1, 0.5f), Vector2.zero, new Vector2(270, 14));
 
-            trick = UiFactory.MakeText("Trick", root, "", 44, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UiFactory.Place(trick.rectTransform, bottomCentre, new Vector2(0, 90), new Vector2(1000, 56));
-            FitLongName(trick, 44);
+            trick = UiFactory.Outlined(UiFactory.MakeText("Trick", root, "", 44, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 3f);
+            UiFactory.Place(trick.rectTransform, bottomCentre, new Vector2(0, 100), new Vector2(960, 56));
+            UiFactory.Fit(trick, 18);
             for (int i = 0; i < popups.Length; i++) popups[i] = MakePopup(root, bottomCentre);
 
             RectTransform noticeRect = UiFactory.NewRect("Notice", root);
             UiFactory.Place(noticeRect, new Vector2(0.5f, 0.5f), new Vector2(0, 230), new Vector2(1200, 140));
             noticeGroup = noticeRect.gameObject.AddComponent<CanvasGroup>();
             noticeGroup.alpha = 0f;
-            notice = UiFactory.MakeText("Title", noticeRect, "", 68, UiFactory.Mint, TextAnchor.MiddleCenter, FontStyle.Bold);
+            notice = UiFactory.Outlined(UiFactory.MakeText("Title", noticeRect, "", 72, UiFactory.Mint, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 4f);
             UiFactory.Place(notice.rectTransform, topCentre, Vector2.zero, new Vector2(1200, 80));
-            noticeSub = UiFactory.MakeText("Sub", noticeRect, "", 32, UiFactory.Paper);
+            noticeSub = UiFactory.Outlined(UiFactory.MakeText("Sub", noticeRect, "", 32, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold));
             UiFactory.Place(noticeSub.rectTransform, topCentre, new Vector2(0, -84), new Vector2(1200, 44));
 
+            combo = new ComboMeter(root);
+            abilities = new AbilityChips(root);
+            strip = new TrickStrip(root);
+            shouts = new ShoutFeed(root);
+            intro = new PlaceIntro(root);
             BeginDistrict();
         }
 
@@ -116,22 +132,12 @@ namespace GravityDebt.UI
             UiFactory.Place(popup.Rect, anchor, new Vector2(0, 170), new Vector2(1000, 90));
             popup.Group = popup.Rect.gameObject.AddComponent<CanvasGroup>();
             popup.Group.alpha = 0f;
-            popup.Title = UiFactory.MakeText("Title", popup.Rect, "", 40, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UiFactory.Place(popup.Title.rectTransform, new Vector2(0.5f, 1), Vector2.zero, new Vector2(1000, 48));
-            FitLongName(popup.Title, 40);
-            popup.Detail = UiFactory.MakeText("Detail", popup.Rect, "", 28, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UiFactory.Place(popup.Detail.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -48), new Vector2(1000, 36));
+            popup.Title = UiFactory.Outlined(UiFactory.MakeText("Title", popup.Rect, "", 46, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic), 3f);
+            UiFactory.Place(popup.Title.rectTransform, new Vector2(0.5f, 1), Vector2.zero, new Vector2(960, 54));
+            UiFactory.Fit(popup.Title, 18);
+            popup.Detail = UiFactory.Outlined(UiFactory.MakeText("Detail", popup.Rect, "", 30, UiFactory.Paper, TextAnchor.MiddleCenter, FontStyle.Bold));
+            UiFactory.Place(popup.Detail.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -54), new Vector2(960, 38));
             return popup;
-        }
-
-        /// <summary>Long combos shrink instead of running off the screen.</summary>
-        static void FitLongName(Text text, int size)
-        {
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
-            text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = 16;
-            text.resizeTextMaxSize = size;
         }
 
         /// <summary>Forgets everything shown, so the next Tick writes it all again.</summary>
@@ -142,8 +148,11 @@ namespace GravityDebt.UI
             shownBoost = -1f;
             shownDistrictName = null;
             goalMet = false;
-            gateChip.SetActive(false);
-            gateArrow.gameObject.SetActive(false);
+            introPending = true;
+            ShowGate(false);
+            combo.Clear();
+            shouts.Clear();
+            intro.Hide();
             trick.text = "";
             noticeAge = NoticeSeconds;
             noticeGroup.alpha = 0f;
@@ -157,14 +166,49 @@ namespace GravityDebt.UI
 
         public void SetLevel(LevelInfo level)
         {
-            districtName = level != null ? level.DistrictName : null;
+            districtName = level == null ? null : string.IsNullOrEmpty(level.BiomeName) ? level.DistrictName : level.BiomeName;
+            rideKind = level != null ? level.RideKind : RideKind.Street;
+            introPending = true;
             exitPosition = level != null ? level.ExitPosition : (Vector3?)null;
             shownDepth = int.MinValue;
             shownDistance = int.MinValue;
         }
 
+        public void SetTrickGuide(IReadOnlyList<(string Trick, string Gamepad, string Keyboard)> rows) => strip.SetRows(rows);
+
+        /// <summary>closeness is GameEvents.NearMiss's number: 0 a graze, 1 only just near.</summary>
+        public void NearMiss(float closeness)
+        {
+            if (closeness < 0.35f) shouts.Say("SHAVED IT!", UiFactory.Gold);
+            else shouts.Say("NEAR MISS", UiFactory.Sky);
+        }
+
+        public void EnemyDestroyed() => shouts.Say("FLATTENED!", UiFactory.Alarm);
+
+        public void BoosterUsed() => shouts.Say("BOOSTED", UiFactory.Mint);
+
+        void ShowGate(bool open)
+        {
+            Color ink = open ? UiFactory.Night : UiFactory.Paper;
+            gateChip.color = open ? UiFactory.Mint : UiFactory.Slab;
+            gateArrowImage.color = gateLabel.color = gateDistance.color = gateUnit.color = ink;
+            gateLabel.text = open ? "GATE OPEN" : "GATE LOCKED";
+            shownDistance = int.MinValue;
+        }
+
+        void ShowIntro(IRunDirector director)
+        {
+            introPending = false;
+            if (string.IsNullOrEmpty(districtName)) return;
+            string board = rideKind == RideKind.Snow ? "Snowboard on. " : rideKind == RideKind.Sand ? "Sandboard on. " : "";
+            intro.Show("DISTRICT " + Format(director.Depth) + " OF " + Format(director.DistrictCount), districtName.ToUpperInvariant(),
+                board + "Pay " + Format(director.ScoreGoal) + " to open the exit gate.");
+        }
+
         public void ShowNotice(string title, string sub, Color color)
         {
+            introPending = false;
+            intro.Hide();
             notice.text = title;
             notice.color = color;
             noticeSub.text = sub;
@@ -195,6 +239,7 @@ namespace GravityDebt.UI
                 if (other != popup && other.Age < PopupSeconds) other.Rect.anchoredPosition += new Vector2(0, 92);
             popup.Rect.anchoredPosition = new Vector2(0, 170);
             popup.Age = 0f;
+            popup.Rect.localEulerAngles = new Vector3(0, 0, landed++ % 2 == 0 ? 2.5f : -2f);
             popup.Title.text = result.Name ?? "";
             Grade(result.Cleanliness, out string grade, out Color color);
             popup.Detail.text = grade;
@@ -213,6 +258,7 @@ namespace GravityDebt.UI
         /// <summary>Returns true on the one frame the goal is reached.</summary>
         public bool Tick(IRunDirector director, IRider rider, float dt)
         {
+            if (introPending) ShowIntro(director);
             int currentScore = director.Score, goal = director.ScoreGoal;
             if (currentScore != shownScore || goal != shownGoal)
             {
@@ -230,9 +276,7 @@ namespace GravityDebt.UI
             if (justMet)
             {
                 goalMet = true;
-                gateChip.SetActive(true);
-                gateArrow.gameObject.SetActive(false);
-                gateDistance.text = "GATE OPEN";
+                ShowGate(true);
                 ShowNotice("THE EXIT GATE IS OPEN", "Debt covered. Get there before the clock runs out.", UiFactory.Mint);
             }
             scoreFill.color = goalMet ? UiFactory.Mint : UiFactory.Ember;
@@ -241,8 +285,7 @@ namespace GravityDebt.UI
             if (seconds != shownSeconds)
             {
                 shownSeconds = seconds;
-                int rest = seconds % 60;
-                time.text = Format(seconds / 60) + (rest < 10 ? ":0" : ":") + Format(rest);
+                time.text = Clock(seconds);
                 time.color = seconds <= LowTimeSeconds ? UiFactory.Alarm : UiFactory.Paper;
             }
 
@@ -251,7 +294,7 @@ namespace GravityDebt.UI
             {
                 shownDepth = depth;
                 shownDistrictName = districtName;
-                string text = "DISTRICT " + Format(depth) + " OF " + Format(GameUi.DistrictCount);
+                string text = "DISTRICT " + Format(depth) + " OF " + Format(director.DistrictCount);
                 district.text = string.IsNullOrEmpty(districtName) ? text : text + "  -  " + districtName;
             }
 
@@ -287,7 +330,14 @@ namespace GravityDebt.UI
             else groundedFor = 0f;
             if (groundedFor > 0.75f && trick.text.Length > 0) trick.text = "";
 
-            if (goalMet && hasRider && exitPosition.HasValue) PointAtGate(rider);
+            bool canPoint = hasRider && exitPosition.HasValue;
+            if (gateChip.gameObject.activeSelf != canPoint) gateChip.gameObject.SetActive(canPoint);
+            if (canPoint) PointAtGate(rider);
+            combo.Tick(director, dt);
+            abilities.Tick(stats != null ? stats.Abilities : Ability.None);
+            strip.Tick(dt);
+            shouts.Tick(dt);
+            intro.Tick(dt);
             Animate(dt);
             return justMet;
         }
@@ -297,13 +347,13 @@ namespace GravityDebt.UI
             shownHealth = health;
             shownMaxHealth = maxHealth;
             const float width = 34f, gap = 10f;
-            while (pips.Count < maxHealth) pips.Add(UiFactory.MakePanel("Pip", healthRow, UiFactory.Ember));
+            while (pips.Count < maxHealth) pips.Add(UiFactory.MakePanel("Pip", healthRow, PanelStyle.Block, UiFactory.Alarm));
             // Shrinks the pips when upgrades add more than the row holds.
             float step = Mathf.Min(width + gap, 296f / Mathf.Max(1, maxHealth));
             for (int i = 0; i < pips.Count; i++)
             {
                 pips[i].gameObject.SetActive(i < maxHealth);
-                pips[i].color = i < health ? UiFactory.Ember : new Color(1f, 1f, 1f, 0.14f);
+                pips[i].color = i < health ? UiFactory.Alarm : new Color(0.17f, 0.11f, 0.08f, 0.9f);
                 UiFactory.Place(pips[i].rectTransform, new Vector2(1, 0.5f), new Vector2(-(maxHealth - 1 - i) * step, 0),
                     new Vector2(step * width / (width + gap), 28));
             }
@@ -312,11 +362,11 @@ namespace GravityDebt.UI
         void PointAtGate(IRider rider)
         {
             Vector3 toGate = exitPosition.Value - rider.Transform.position;
-            int metres = Mathf.RoundToInt(toGate.magnitude);
+            int metres = Mathf.Min(Mathf.RoundToInt(toGate.magnitude), smallNumbers.Length - 1);
             if (metres != shownDistance)
             {
                 shownDistance = metres;
-                gateDistance.text = "GATE OPEN  " + Format(metres) + " m";
+                gateDistance.text = Format(metres);
             }
 
             Camera view = Camera.main;
@@ -347,10 +397,17 @@ namespace GravityDebt.UI
             }
         }
 
+        static string Clock(int seconds)
+        {
+            seconds = Mathf.Min(seconds, clock.Length - 1);
+            int rest = seconds % 60;
+            return clock[seconds] ?? (clock[seconds] = seconds / 60 + (rest < 10 ? ":0" : ":") + rest);
+        }
+
         internal static string Format(int value)
         {
             if (value < 0 || value >= smallNumbers.Length) return value.ToString("N0", CultureInfo.InvariantCulture);
-            return smallNumbers[value] ?? (smallNumbers[value] = value.ToString(CultureInfo.InvariantCulture));
+            return smallNumbers[value] ?? (smallNumbers[value] = value.ToString("N0", CultureInfo.InvariantCulture));
         }
     }
 }

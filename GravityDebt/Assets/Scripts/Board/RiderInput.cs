@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GravityDebt.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -10,10 +11,16 @@ namespace GravityDebt.Board
         public float Steer;     // -1 left .. 1 right
         public float Lean;      // -1 back .. 1 forward
         public float Pitch;     // like Lean, but stick only: W doubles as push and must not tip the board
-        public float Spin;      // -1 left .. 1 right
-        public bool Push, Brake, Crouch, Loading, GrabLeft, GrabRight, Boost, Glide;
+        public int Manual;      // -1 manual, 1 nose manual
+        public bool PushRight, PushLeft, Brake, Crouch, Loading, GrabLeft, GrabRight, Boost, BoostPressed, Glide, Reset;
         public bool HasFlick;
         public Flick Flick;
+        /// <summary>Corrects the flip of an earlier flick that physics has already acted on.</summary>
+        public bool HasRefinement;
+        public FlipType Refinement;
+
+        public bool Push => PushRight || PushLeft;
+        public bool WantsPop => HasFlick && Flick.IsPop;
     }
 
     /// <summary>Reads devices every frame and keeps short presses until physics asks for them.</summary>
@@ -27,8 +34,10 @@ namespace GravityDebt.Board
             bool latched;
             public Hold(InputAction action) { this.action = action; }
             public void Sample() { if (action.WasPressedThisFrame()) latched = true; }
-            public bool Take()
+            public bool Take() => Take(out _);
+            public bool Take(out bool pressed)
             {
+                pressed = latched;
                 bool on = latched || action.IsPressed();
                 latched = false;
                 return on;
@@ -39,14 +48,16 @@ namespace GravityDebt.Board
         readonly List<InputAction> actions = new List<InputAction>();
         readonly List<Hold> holds = new List<Hold>();
         readonly FlickRecognizer recognizer = new FlickRecognizer();
+        readonly KeyboardFlicks keyFlicks = new KeyboardFlicks();
 
-        InputAction stick, keys, flickStick, arrows, popKey, crouchKey;
-        Hold push, brake, grabLeft, grabRight, spinLeft, spinRight, boost, glide;
-        bool listening = true, hasFlick, keyLoading;
+        InputAction stick, keys, flickStick, arrows, popKey, crouchKey, nollieKey, scoopKey;
+        Hold pushRight, pushLeft, brake, grabLeft, grabRight, boost, glide, reset;
+        bool listening = true, hasFlick, hasRefinement;
         Flick flick;
-        float keyLoadedAt;
-        Vector2 lastArrows, recentArrows;
-        float recentArrowsAt = -1f;
+        FlipType refinement;
+
+        /// <summary>In the air a flick needs no load. Set by the rider after every step.</summary>
+        public bool Airborne { get; set; }
 
         /// <summary>While false every command is empty, and nothing pressed meanwhile is remembered.</summary>
         public bool Listening
@@ -63,14 +74,16 @@ namespace GravityDebt.Board
             arrows = Composite("FlickKeys", "upArrow", "downArrow", "leftArrow", "rightArrow");
             popKey = Button("Pop", "<Keyboard>/space");
             crouchKey = Button("Crouch", "<Keyboard>/leftCtrl");
-            push = HoldButton("Push", "<Gamepad>/buttonSouth", "<Keyboard>/w");
+            nollieKey = Button("Nollie", "<Keyboard>/q");
+            scoopKey = Button("Scoop", "<Keyboard>/e");
+            pushRight = HoldButton("PushRight", "<Gamepad>/buttonSouth", "<Keyboard>/w");
+            pushLeft = HoldButton("PushLeft", "<Gamepad>/buttonWest");
             brake = HoldButton("Brake", "<Gamepad>/buttonEast", "<Keyboard>/s");
             grabLeft = HoldButton("GrabLeft", "<Gamepad>/leftTrigger", "<Keyboard>/c");
             grabRight = HoldButton("GrabRight", "<Gamepad>/rightTrigger", "<Keyboard>/v");
-            spinLeft = HoldButton("SpinLeft", "<Gamepad>/leftShoulder", "<Keyboard>/q");
-            spinRight = HoldButton("SpinRight", "<Gamepad>/rightShoulder", "<Keyboard>/e");
-            boost = HoldButton("Boost", "<Gamepad>/buttonWest", "<Keyboard>/leftShift");
-            glide = HoldButton("Glide", "<Gamepad>/buttonNorth", "<Keyboard>/f");
+            boost = HoldButton("Boost", "<Gamepad>/rightShoulder", "<Keyboard>/leftShift");
+            glide = HoldButton("Glide", "<Gamepad>/leftShoulder", "<Keyboard>/f");
+            reset = HoldButton("Reset", "<Gamepad>/buttonNorth", "<Keyboard>/r");
         }
 
         void OnEnable() { foreach (InputAction a in actions) a.Enable(); }
@@ -91,29 +104,33 @@ namespace GravityDebt.Board
             foreach (Hold h in holds) h.Sample();
 
             float now = Time.unscaledTime;
-            if (recognizer.Feed(flickStick.ReadValue<Vector2>(), now, out Flick fromStick)) Store(fromStick);
+            recognizer.Sensitivity = GameSettings.FlickSensitivity;
+            recognizer.Goofy = GameSettings.Goofy;
+            if (recognizer.Feed(flickStick.ReadValue<Vector2>(), now, Airborne, out Flick made)) Store(made);
 
             Vector2 arrow = arrows.ReadValue<Vector2>();
-            bool newArrow = arrow != Vector2.zero && arrow != lastArrows;
-            lastArrows = arrow;
-            if (arrow != Vector2.zero) { recentArrows = arrow; recentArrowsAt = now; }
-
-            if (popKey.WasPressedThisFrame()) { keyLoading = true; keyLoadedAt = now; }
-            if (keyLoading && !popKey.IsPressed())
-            {
-                keyLoading = false;
-                Vector2 pick = now - recentArrowsAt < 0.2f ? recentArrows : Vector2.zero;
-                Store(FlickRecognizer.FromKeyboard(now - keyLoadedAt, pick));
-            }
-            else if (newArrow && !keyLoading)
-            {
-                // An arrow on its own flips the board in the air. Strength 0 marks it as not a pop.
-                FlipType flip = FlickRecognizer.KeyboardFlip(arrow);
-                if (flip != FlipType.None) Store(new Flick(0f, flip));
-            }
+            int x = arrow.x > 0.3f ? 1 : arrow.x < -0.3f ? -1 : 0, y = arrow.y > 0.3f ? 1 : arrow.y < -0.3f ? -1 : 0;
+            if (GameSettings.Goofy) x = -x;
+            // A tap of Space between two frames still counts as a pop.
+            bool space = popKey.IsPressed() || popKey.WasPressedThisFrame();
+            if (keyFlicks.Feed(x, y, space, nollieKey.IsPressed(), scoopKey.IsPressed(), Airborne, now, out made)) Store(made);
         }
 
-        void Store(Flick value) { flick = value; hasFlick = true; }
+        void Store(Flick value)
+        {
+            if (!value.Refines)
+            {
+                flick = value;
+                hasFlick = true;
+                hasRefinement = false;
+            }
+            else if (hasFlick) flick = new Flick(flick.Strength, value.Flip, flick.Nollie);    // not acted on yet
+            else
+            {
+                refinement = value.Flip;
+                hasRefinement = true;
+            }
+        }
 
         /// <summary>Call once per physics step.</summary>
         public RiderCommand Consume()
@@ -125,18 +142,22 @@ namespace GravityDebt.Board
             c.Steer = Mathf.Clamp(left.x + wasd.x, -1f, 1f);
             c.Lean = Mathf.Clamp(left.y + wasd.y, -1f, 1f);
             c.Pitch = Mathf.Clamp(left.y, -1f, 1f);
-            c.Spin = (spinRight.Take() ? 1f : 0f) - (spinLeft.Take() ? 1f : 0f);
-            c.Push = push.Take();
+            c.Manual = recognizer.Manual != 0 ? recognizer.Manual : keyFlicks.Manual;
+            c.PushRight = pushRight.Take();
+            c.PushLeft = pushLeft.Take();
+            reset.Take(out c.Reset);
             c.Brake = brake.Take();
             c.GrabLeft = grabLeft.Take();
             c.GrabRight = grabRight.Take();
-            c.Boost = boost.Take();
+            c.Boost = boost.Take(out c.BoostPressed);
             c.Glide = glide.Take();
             c.Crouch = left.y < -0.35f || crouchKey.IsPressed();
-            c.Loading = recognizer.Loaded || keyLoading;
+            c.Loading = recognizer.Loaded || keyFlicks.Loaded;
             c.HasFlick = hasFlick;
             c.Flick = flick;
-            hasFlick = false;
+            c.HasRefinement = hasRefinement;
+            c.Refinement = refinement;
+            hasFlick = hasRefinement = false;
             return c;
         }
 
@@ -144,9 +165,8 @@ namespace GravityDebt.Board
         {
             foreach (Hold h in holds) h.Clear();
             recognizer.Reset();
-            hasFlick = keyLoading = false;
-            lastArrows = Vector2.zero;
-            recentArrowsAt = -1f;
+            keyFlicks.Reset();
+            hasFlick = hasRefinement = false;
         }
 
         InputAction Button(string id, params string[] paths)

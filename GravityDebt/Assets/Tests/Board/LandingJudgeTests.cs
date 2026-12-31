@@ -1,4 +1,5 @@
 using GravityDebt.Board;
+using GravityDebt.Core;
 using NUnit.Framework;
 
 namespace GravityDebt.Board.Tests
@@ -40,6 +41,31 @@ namespace GravityDebt.Board.Tests
             var landing = new LandingInput { SurfaceAngle = 45f };
             Assert.AreEqual(LandingGrade.Bail, Judge(landing, 40f).Grade);
             Assert.AreNotEqual(LandingGrade.Bail, Judge(landing, 60f).Grade);
+        }
+
+        [Test]
+        public void StrictStillBailsWhereRelaxedForgives()
+        {
+            var bad = new[]
+            {
+                new LandingInput { SurfaceAngle = 45f }, new LandingInput { HeadingAngle = 80f },
+                new LandingInput { FlipRemaining = 120f }, new LandingInput { ImpactSpeed = 20f }
+            };
+            foreach (LandingInput landing in bad)
+            {
+                Assert.AreEqual(LandingGrade.Bail, LandingJudge.Judge(landing, 40f, RideHelp.For(LandingHelp.Strict).Landing).Grade);
+                Assert.AreNotEqual(LandingGrade.Bail, LandingJudge.Judge(landing, 40f, RideHelp.For(LandingHelp.Relaxed).Landing).Grade);
+            }
+        }
+
+        [Test]
+        public void TrulyWrongLandingsBailEvenWhenRelaxed()
+        {
+            LandingLimits relaxed = RideHelp.For(LandingHelp.Relaxed).Landing;
+            Assert.AreEqual(LandingGrade.Bail, LandingJudge.Judge(new LandingInput { SurfaceAngle = 100f }, 40f, relaxed).Grade);
+            Assert.AreEqual(LandingGrade.Bail, LandingJudge.Judge(new LandingInput { FlipRemaining = 300f }, 40f, relaxed).Grade);
+            Assert.AreEqual(LandingGrade.Bail, LandingJudge.Judge(new LandingInput { ImpactSpeed = 32f }, 40f, relaxed).Grade);
+            Assert.AreNotEqual(LandingGrade.Bail, LandingJudge.Judge(new LandingInput { HeadingAngle = 90f }, 40f, relaxed).Grade);
         }
 
         [Test]

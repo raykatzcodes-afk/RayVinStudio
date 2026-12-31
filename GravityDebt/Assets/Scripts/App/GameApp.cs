@@ -1,5 +1,7 @@
+using System.Linq;
 using GravityDebt.Board;
 using GravityDebt.Core;
+using GravityDebt.Hazards;
 using GravityDebt.Run;
 using GravityDebt.UI;
 using GravityDebt.World;
@@ -12,53 +14,51 @@ namespace GravityDebt.App
     public sealed class GameApp : MonoBehaviour
     {
         const int MenuSeed = 7;
-        const string MutedKey = "muted";
+
+        /// <summary>Tests set this before the scene loads, to keep the player's save out of it.</summary>
+        public static string SavePathForTests;
 
         readonly DistrictGenerator generator = new DistrictGenerator();
         Transform level;
         ChaseCamera chase;
+        Camera lens;
+        HazardDirector hazards;
         GameUi ui;
         SynthAudio sound;
+        bool shopOpen;
 
         public RunDirector Director { get; private set; }
         public RiderController Rider { get; private set; }
         public LevelInfo Level { get; private set; }
-
-        /// <summary>Starts muted until the player presses M; the choice is remembered.</summary>
-        static bool Muted
-        {
-            get => PlayerPrefs.GetInt(MutedKey, 1) != 0;
-            set
-            {
-                PlayerPrefs.SetInt(MutedKey, value ? 1 : 0);
-                AudioListener.volume = value ? 0f : 1f;
-            }
-        }
-
-        void Update()
-        {
-            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame) Muted = !Muted;
-        }
+        public HazardDirector Hazards => hazards;
 
         void Awake()
         {
-            // Automated runs in the background are always silent.
-            AudioListener.volume = Muted || Application.isBatchMode ? 0f : 1f;
             Director = gameObject.AddComponent<RunDirector>();
+            if (SavePathForTests != null) Director.UseSave(new MetaStore(SavePathForTests));
             Rider = RiderFactory.Create(Vector3.zero, Quaternion.identity);
             chase = ChaseCamera.Create(Rider);
+            lens = chase.GetComponent<Camera>();
+            hazards = HazardDirector.Create();
             BuildDistrict(MenuSeed, 1, BoardTier.Skateboard);   // something to look at behind the menu
 
-            ui = GameUi.Create(Director, Rider);
-            ui.SetLevel(Level);
+            ui = GameUi.Create(Director, Rider, Director.Shop);
+            ShowTricks();
             sound = SynthAudio.Create(Rider, Director.Phase);
+            AnnounceLevel();
 
             Director.StatsChanged += Rider.ApplyStats;
             Director.DistrictRequested += BuildDistrict;
+            Director.Shop.Changed += WearStyle;
             ui.PauseRequested += OnPause;
+            ui.ShopOpened += OnShop;
             ui.GoalMet += sound.PlayGoalMet;
             GameEvents.PhaseChanged += OnPhase;
             GameEvents.CheckpointReached += OnCheckpoint;
+            GameSettings.Changed += ApplyDisplay;
+            GameSettings.Changed += ShowTricks;
+            WearStyle();
+            ApplyDisplay();
             OnPhase(Director.Phase);
         }
 
@@ -66,13 +66,36 @@ namespace GravityDebt.App
         {
             GameEvents.PhaseChanged -= OnPhase;
             GameEvents.CheckpointReached -= OnCheckpoint;
+            GameSettings.Changed -= ApplyDisplay;
+            GameSettings.Changed -= ShowTricks;
             Time.timeScale = 1f;
+        }
+
+        void Update()
+        {
+            if (Keyboard.current == null || !Keyboard.current.mKey.wasPressedThisFrame) return;
+            GameSettings.Muted = !GameSettings.Muted;
+            GameSettings.Apply();
+        }
+
+        void LateUpdate()
+        {
+            if (!shopOpen) return;
+            // The shop covers the left half, so aim left of the board to show it on the right.
+            Transform board = Rider.Transform;
+            Vector3 target = board.position + Vector3.up * 0.55f;
+            Quaternion turn = Quaternion.Euler(0f, Time.unscaledTime * 18f, 0f);
+            Vector3 eye = target + turn * new Vector3(0f, 0.7f, 3.1f);
+            Quaternion facing = Quaternion.LookRotation(target - eye);
+            lens.transform.SetPositionAndRotation(eye, facing * Quaternion.Euler(0f, -17f, 0f));
+            lens.fieldOfView = 50f;
         }
 
         void BuildDistrict(int seed, int depth, BoardTier tier)
         {
             if (level != null)
             {
+                hazards.Clear();
                 level.gameObject.SetActive(false);   // Destroy waits for the end of the frame; its colliders must not
                 Destroy(level.gameObject);
             }
@@ -80,13 +103,47 @@ namespace GravityDebt.App
             Level = generator.Build(seed, depth, tier, level);
             Physics.SyncTransforms();
 
-            DistrictAtmosphere.Apply(depth);
-            if (chase.TryGetComponent(out Camera lens)) DistrictAtmosphere.ApplyTo(lens, depth);
-
+            Rider.SetRideKind(Level.RideKind);
             Rider.KillHeight = Level.KillHeight;
             Rider.Respawn(Level.SpawnPosition, Level.SpawnRotation);
+            hazards.Populate(Level, seed, depth, tier, Rider, level);
+            DistrictAtmosphere.ApplyTo(lens, depth);
             chase.Snap();
-            if (ui != null) ui.SetLevel(Level);
+            if (ui != null) AnnounceLevel();
+        }
+
+        void AnnounceLevel()
+        {
+            ui.SetLevel(Level);
+            sound.SetBiome(Level.BiomeId, Level.RideKind);
+        }
+
+        /// <summary>The flicks mirror with the stance, so this runs again when settings change.</summary>
+        void ShowTricks() => ui.SetTrickGuide(TrickGuide.All.Select(t => (t.Name, t.Gamepad, t.Keyboard)).ToList());
+
+        void WearStyle() => Rider.SetStyle(Director.Shop.Style);
+
+        void OnShop(bool open)
+        {
+            shopOpen = open;
+            chase.enabled = !open;
+            if (!open)
+            {
+                WearStyle();    // drop whatever was only being previewed
+                chase.Snap();
+            }
+        }
+
+        static void ApplyDisplay()
+        {
+            int levels = QualitySettings.names.Length;
+            int wanted = Mathf.RoundToInt(GameSettings.Quality / 2f * (levels - 1));
+            if (QualitySettings.GetQualityLevel() != wanted) QualitySettings.SetQualityLevel(wanted, true);
+            QualitySettings.vSyncCount = GameSettings.VSync ? 1 : 0;
+            if (Application.isEditor || Screen.fullScreen == GameSettings.Fullscreen) return;
+            Resolution native = Screen.currentResolution;
+            if (GameSettings.Fullscreen) Screen.SetResolution(native.width, native.height, FullScreenMode.FullScreenWindow);
+            else Screen.SetResolution(native.width * 3 / 4, native.height * 3 / 4, FullScreenMode.Windowed);
         }
 
         void OnCheckpoint(Transform point) => Rider.SetSafeSpot(point.position, point.rotation);

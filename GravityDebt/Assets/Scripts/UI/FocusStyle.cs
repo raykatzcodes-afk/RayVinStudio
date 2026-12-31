@@ -30,7 +30,12 @@ namespace GravityDebt.UI
             Apply();
         }
 
-        public void OnSelect(BaseEventData eventData) { hasFocus = true; Apply(); }
+        public void OnSelect(BaseEventData eventData)
+        {
+            hasFocus = true;
+            Apply();
+            if (!UiSignals.Quiet) UiSignals.Raise(UiSound.Move);
+        }
 
         public void OnDeselect(BaseEventData eventData) { hasFocus = false; Apply(); }
 

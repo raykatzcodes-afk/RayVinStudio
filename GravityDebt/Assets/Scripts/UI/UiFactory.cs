@@ -8,18 +8,24 @@ namespace GravityDebt.UI
     /// <summary>Builds every uGUI element in code, and holds the colours and generated sprites they share.</summary>
     public static class UiFactory
     {
-        public static readonly Color Night = new Color(0.086f, 0.063f, 0.153f, 1f);
-        public static readonly Color Panel = new Color(0.157f, 0.118f, 0.251f, 0.94f);
-        public static readonly Color Raised = new Color(0.27f, 0.2f, 0.4f, 1f);
-        public static readonly Color Paper = new Color(0.97f, 0.92f, 0.86f, 1f);
-        public static readonly Color Muted = new Color(0.72f, 0.66f, 0.78f, 1f);
-        public static readonly Color Ember = new Color(1f, 0.62f, 0.36f, 1f);
-        public static readonly Color Mint = new Color(0.47f, 0.92f, 0.76f, 1f);
-        public static readonly Color Alarm = new Color(1f, 0.36f, 0.4f, 1f);
-        public static readonly Color Gold = new Color(1f, 0.83f, 0.38f, 1f);
+        public static readonly Color Night = new Color(0.15f, 0.1f, 0.075f, 1f);
+        public static readonly Color Panel = new Color(0.4f, 0.25f, 0.145f, 0.97f);
+        public static readonly Color Raised = new Color(0.56f, 0.34f, 0.16f, 1f);
+        public static readonly Color Slab = new Color(0.215f, 0.2f, 0.215f, 0.95f);
+        public static readonly Color Stone = new Color(0.55f, 0.54f, 0.52f, 1f);
+        public static readonly Color Parchment = new Color(0.96f, 0.88f, 0.7f, 1f);
+        public static readonly Color ParchmentInk = new Color(0.38f, 0.26f, 0.16f, 1f);
+        public static readonly Color Paper = new Color(1f, 0.96f, 0.86f, 1f);
+        public static readonly Color Muted = new Color(0.89f, 0.8f, 0.65f, 1f);
+        public static readonly Color Ember = new Color(1f, 0.61f, 0.2f, 1f);
+        public static readonly Color Mint = new Color(0.4f, 0.88f, 0.52f, 1f);
+        public static readonly Color Sky = new Color(0.4f, 0.76f, 1f, 1f);
+        public static readonly Color Alarm = new Color(1f, 0.38f, 0.3f, 1f);
+        public static readonly Color Gold = new Color(1f, 0.82f, 0.26f, 1f);
+        /// <summary>Behind full-screen pages. Light enough that the world still shows.</summary>
+        public static readonly Color Backdrop = new Color(0.1f, 0.08f, 0.09f, 0.62f);
 
         static Font font;
-        static Sprite cutSprite;
         static Sprite arrowSprite;
 
         public static Font DefaultFont
@@ -28,25 +34,6 @@ namespace GravityDebt.UI
             {
                 if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 return font;
-            }
-        }
-
-        /// <summary>A panel shape with two opposite corners cut off, stretched as nine slices.</summary>
-        public static Sprite CutSprite
-        {
-            get
-            {
-                if (cutSprite == null)
-                {
-                    const int size = 48, cut = 14;
-                    cutSprite = MakeSprite("CutPanel", size, new Vector4(16, 16, 16, 16), (x, y) =>
-                    {
-                        float topLeft = x + (size - y) - cut;
-                        float bottomRight = (size - x) + y - cut;
-                        return Mathf.Clamp01(Mathf.Min(topLeft, bottomRight) + 0.5f);
-                    });
-                }
-                return cutSprite;
             }
         }
 
@@ -69,7 +56,7 @@ namespace GravityDebt.UI
             }
         }
 
-        static Sprite MakeSprite(string name, int size, Vector4 border, System.Func<float, float, float> alpha)
+        internal static Sprite MakeSprite(string name, int size, Vector4 border, System.Func<float, float, float> alpha)
         {
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
@@ -96,8 +83,7 @@ namespace GravityDebt.UI
             var scaler = host.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             host.AddComponent<GraphicRaycaster>();
             return canvas;
         }
@@ -159,17 +145,31 @@ namespace GravityDebt.UI
             rect.sizeDelta = size;
         }
 
-        public static Image MakePanel(string name, Transform parent, Color color, bool cutCorners = true)
+        /// <summary>A plain rectangle, for bars and backdrops.</summary>
+        public static Image MakeFlat(string name, Transform parent, Color color)
         {
             var image = NewRect(name, parent).gameObject.AddComponent<Image>();
             image.color = color;
             image.raycastTarget = false;
-            if (cutCorners)
-            {
-                image.sprite = CutSprite;
-                image.type = Image.Type.Sliced;
-            }
             return image;
+        }
+
+        internal static Image MakeIcon(string name, Transform parent, Sprite sprite, Color color)
+        {
+            Image image = MakeFlat(name, parent, color);
+            image.sprite = sprite;
+            image.preserveAspect = true;
+            return image;
+        }
+
+        public static FacetPanel MakePanel(string name, Transform parent, PanelStyle style, Color color)
+        {
+            var panel = NewRect(name, parent).gameObject.AddComponent<FacetPanel>();
+            panel.color = color;
+            panel.raycastTarget = false;
+            // Seeded by name and place among its siblings: neighbours differ, and every launch looks the same.
+            panel.Configure(style, name.Length * 31 + name[0] + panel.transform.GetSiblingIndex() * 17);
+            return panel;
         }
 
         public static Text MakeText(string name, Transform parent, string content, int size, Color color,
@@ -189,29 +189,62 @@ namespace GravityDebt.UI
             return text;
         }
 
+        /// <summary>Text too long for its box shrinks, down to a size that can still be read.</summary>
+        public static Text Fit(Text text, int smallest)
+        {
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = smallest;
+            text.resizeTextMaxSize = text.fontSize;
+            return text;
+        }
+
+        /// <summary>A dark edge, for text drawn straight over the bright world.</summary>
+        public static Text Outlined(Text text, float width = 2.5f)
+        {
+            var outline = text.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(Night.r, Night.g, Night.b, 0.92f);
+            outline.effectDistance = new Vector2(width, -width);
+            return text;
+        }
+
         public static Button MakeButton(string name, Transform parent, string label, UnityEngine.Events.UnityAction onClick)
         {
-            Image background = MakePanel(name, parent, Panel);
-            background.raycastTarget = true;
+            FacetPanel background = MakePanel(name, parent, PanelStyle.Block, Panel);
             Text caption = MakeText("Label", background.transform, label, 32, Paper, TextAnchor.MiddleCenter, FontStyle.Bold);
-            Stretch(caption.rectTransform);
+            Stretch(caption.rectTransform, 8f);
+            Fit(caption, 14);
+            Button button = MakeClickable(background, onClick);
+            background.gameObject.AddComponent<FocusStyle>().Configure(background, Panel, Ember, caption, Paper, Night, 1.04f);
+            return button;
+        }
 
+        internal static Button MakeClickable(Graphic background, UnityEngine.Events.UnityAction onClick)
+        {
+            background.raycastTarget = true;
             var button = background.gameObject.AddComponent<Button>();
             button.targetGraphic = background;
             button.transition = Selectable.Transition.None;
             button.onClick.AddListener(onClick);
-
-            var focus = background.gameObject.AddComponent<FocusStyle>();
-            focus.Configure(background, Panel, Ember, caption, Paper, Night, 1.04f);
             return button;
+        }
+
+        /// <summary>Says exactly where each direction leads; null stays put.</summary>
+        internal static void Link(Selectable from, Selectable up, Selectable down, Selectable left, Selectable right)
+        {
+            from.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit, selectOnUp = up, selectOnDown = down, selectOnLeft = left, selectOnRight = right
+            };
         }
 
         /// <summary>A horizontal bar. Set the result's anchorMax.x to the fraction (see SetBar).</summary>
         public static Image MakeBar(string name, Transform parent, Color fillColor, out RectTransform track)
         {
-            Image back = MakePanel(name, parent, new Color(0f, 0f, 0f, 0.45f), false);
+            Image back = MakeFlat(name, parent, new Color(0f, 0f, 0f, 0.5f));
             track = back.rectTransform;
-            Image fill = MakePanel("Fill", back.transform, fillColor, false);
+            Image fill = MakeFlat("Fill", back.transform, fillColor);
             Stretch(fill.rectTransform);
             SetBar(fill, 0f);
             return fill;
