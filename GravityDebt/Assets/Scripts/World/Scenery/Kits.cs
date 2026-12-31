@@ -116,6 +116,7 @@ namespace GravityDebt.World
             K("crookgable", Flat, Grass, "74a848 8cb450 a89068", 0.92f, 0.7f, 0f, "drystone picket planters lowwall", "jettyhouse shopfront longhouse tallhouse thatchhouse roundtower", "oak scrubtree", "barrels crates cart well signpost bush", "grass daisies leaves clover", "gatehouse bunting stonearch footbridge laundry");
             K("fourwinds-farm", Rolling, Grass, "98ac3c b4b44c a87c48", 0.4f, 0.55f, 0.1f, "crop postrail hedgerow crop picket", "barn thatchcot stonecot", "oak windmill", "haystack crops cart skeps barrels", "daisies longgrass grass", "bunting beamgate boughs");
             K("bellwater-commons", Rolling, Grass, "8fc25a 7fb04c b89a6c", 0.7f, 0.6f, 0.3f, "lowwall postrail shrubs planters", "stonecot shopfront longhouse", "birch scrubtree", "barrels crates cart bush", "grass twigs stones", "bunting stonearch footbridge lanterns", second: Dirt);
+            K("old-town-heights", Steep, Grass, "7fae58 6f9c4c a08a6c", 0.85f, 0.35f, 0f, "lowwall planters bollards postrail", "stonecot longhouse shopfront", "birch scrubtree", "barrels crates cart bush", "stones grass twigs", "bunting stonearch lanterns footbridge", second: Dirt);
             K("chiselmark-quarry", Cliffs, Dirt, "c8b48c b49c74 8c9c50", 0.35f, 0.4f, 0f, "rockline lowwall postrail", "stonecot workshop", "bluff quarryhoist scaffold", "cutstone slabstack cart barrels crates", "chips stones chips drygrass", "footbridge rockspan beamgate gantry", second: Grass);
         }
     }
