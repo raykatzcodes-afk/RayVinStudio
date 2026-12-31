@@ -103,10 +103,10 @@ namespace GravityDebt.Hazards
                 case BoosterKind.KickStrip:
                     float fast = BoosterLogic.Speed(speed, 2f, 15f);
                     Push(fast);
-                    rider.Launch(Root.up, BoosterLogic.Lift(fast, room, 6.5f));
+                    rider.Launch(Root.up, BoosterLogic.Lift(fast, room, 6.5f, rider.FallAcceleration));
                     break;
                 case BoosterKind.Updraft:
-                    rider.Launch(Vector3.up, BoosterLogic.Lift(rider.Velocity.magnitude, room, 9f));
+                    rider.Launch(Vector3.up, BoosterLogic.Lift(rider.Velocity.magnitude, room, 9f, rider.FallAcceleration));
                     break;
             }
             void Push(float to) => rider.Launch(aim, to);

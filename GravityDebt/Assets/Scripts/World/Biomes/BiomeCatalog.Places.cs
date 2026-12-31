@@ -190,6 +190,10 @@ namespace GravityDebt.World
                 "579bd8 a9d8ed fff0ca 86a85c c6b58b 747c82 b94e39 817c70 3f9db0", 54, -28, 0.0018f,
                 "aaa49a 76553a 639448 e2b64d 875148 ffe49c", "gables+spires", 62,
                 "palisade", "roundhouse", "cottage", "crookhouse", "stall", "well", "windmill", "lookout", "boat", "pilings", "cart", "barrels", "crates", "haystack", "fence", "crops", "signpost", "lantern", "pennant", "tuft", "broadleaf");
+            Add("old-town-heights", "Old Town Heights", Street, City, W.None, 2, 2, 0.2f,
+                "578fbc b7d3e2 ffe4b5 9a9b85 c6b596 766b62 c45a3c 77736b 4d9ba2", 48, -24, 0.0024f,
+                "a49c90 70503a 60824b e0ad48 964d3d ffe09a", "gables+spires", 68,
+                "crookhouse", "cottage", "stall", "well", "cart", "washing", "chimneys", "streetlamp", "palisade");
         }
     }
 }

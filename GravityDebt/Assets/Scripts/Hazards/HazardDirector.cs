@@ -21,10 +21,13 @@ namespace GravityDebt.Hazards
         Transform root;
         Sparks sparks;
         IRider rider;
+        OldTownCollector collector;
         int generation;     // rises on every Clear, so an event that rebuilds the level ends the running loop
 
         public int EnemyCount => enemies.Count;
         public int BoosterCount => boosters.Count;
+        public bool CollectorDefeated => collector != null && collector.Defeated;
+        public bool CollectorWarning => collector != null && collector.Warning;
 
         public static HazardDirector Create() => new GameObject("Hazards").AddComponent<HazardDirector>();
 
@@ -46,6 +49,7 @@ namespace GravityDebt.Hazards
             var plan = HazardPlanner.Make(level, seed, depth, tier);
             foreach (var placement in plan.Enemies) enemies.Add(new Enemy(placement, depth, root, matte));
             foreach (var placement in plan.Boosters) boosters.Add(new Booster(placement, root, matte));
+            if (depth == 2 && level.BiomeId == "old-town-heights") collector = new OldTownCollector(root, rider, level.SpawnPosition);
         }
 
         public void Clear()
@@ -56,6 +60,7 @@ namespace GravityDebt.Hazards
             guard.Restart();
             rider = null;
             sparks = null;
+            collector = null;
             if (root != null)
             {
                 root.gameObject.SetActive(false);
@@ -94,6 +99,7 @@ namespace GravityDebt.Hazards
                 StepEnemy(enemies[i], feet, velocity, dt);
                 if (generation != started) return;
             }
+            collector?.Step(dt);
         }
 
         void Update()

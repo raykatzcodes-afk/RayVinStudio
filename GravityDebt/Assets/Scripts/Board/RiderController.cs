@@ -80,6 +80,7 @@ namespace GravityDebt.Board
 
         bool Hovering => stats.Class == RiderClass.Moonboard || stats.Tier >= BoardTier.Hoverboard;
         float RideHeight => Hovering ? Mathf.Max(0.1f, ride[StatId.HoverHeight]) : 0f;
+        public float FallAcceleration => Gravity.magnitude;
         Vector3 Gravity => Physics.gravity * (Tuning.GravityScale * ride.Gravity);
         Vector3 Up => rotation * Vector3.up;
         Vector3 Nose => rotation * Vector3.forward;

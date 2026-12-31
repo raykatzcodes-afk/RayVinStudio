@@ -120,7 +120,13 @@ namespace GravityDebt.World
         void Put(RouteModule m, FeatureKind kind, float x, float z, float length, float width, float height) =>
             m.Features.Add(new Feature(kind, x, z, length, width, height));
 
-        float NextGap(TierBudget b) => Range(b.MinGap, b.MaxGap);
+        float NextGap(TierBudget b)
+        {
+            float maximum = b.MaxGap;
+            if (plan.Depth == 2 && plan.Style == CourseStyle.City && tier == BoardTier.Skateboard)
+                maximum = Mathf.Min(maximum, OldTownRoutes.MainGapLimit());
+            return Range(Mathf.Min(b.MinGap, maximum), maximum);
+        }
         float NextDrop(TierBudget b) => Range(b.MinDrop, b.MaxDrop);
 
         /// <summary>One obstacle at a time, so there is always a clear way round.</summary>

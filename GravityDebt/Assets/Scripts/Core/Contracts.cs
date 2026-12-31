@@ -18,6 +18,8 @@ namespace GravityDebt.Core
         Vector3 Velocity { get; }
         RiderState State { get; }
         BoardStats Stats { get; }
+        /// <summary>How fast a fall speeds up right now, m/s^2, modifiers included.</summary>
+        float FallAcceleration { get; }
         /// <summary>0..1 boost fuel left; 0 below Rocketboard.</summary>
         float BoostFraction { get; }
         bool InputEnabled { get; set; }

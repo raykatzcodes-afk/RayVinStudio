@@ -73,6 +73,7 @@ namespace GravityDebt.World
             Surroundings.Build(biome, land, seed, GameSettings.Quality, root, meshes);
             Fittings.Build(biome, plan, land, root, meshes, info.Checkpoints);
             BiomeDecorator.Decorate(biome, plan, seed, root, meshes, land);
+            if (biome.Id == "old-town-heights") OldTownStagecraft.Build(plan, biome, root);
             // Colliders just placed must be where queries expect them if the rider spawns this frame.
             Physics.SyncTransforms();
             return info;

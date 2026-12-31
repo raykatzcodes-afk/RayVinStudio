@@ -106,6 +106,18 @@ namespace GravityDebt.Hazards.Tests
         }
 
         [Test]
+        public void LiftAcceptsGravityAndKeepsTheCurrentDefault()
+        {
+            Assert.That(BoosterLogic.Lift(8f, 18f, 9f), Is.EqualTo(BoosterLogic.Lift(8f, 18f, 9f, 9.81f)));
+            foreach (float gravity in new[] { 5.5f, 9.81f, 12f })
+            {
+                float lift = BoosterLogic.Lift(8f, 18f, 9f, gravity);
+                Assert.That(lift, Is.InRange(0f, 9f));
+                Assert.That(8f * 2f * lift / gravity, Is.LessThanOrEqualTo(18.01f));
+            }
+        }
+
+        [Test]
         public void AimLeansBackToTheMiddle()
         {
             Assert.That(BoosterLogic.Aim(0f, 20f).z, Is.EqualTo(1f).Within(1e-4f));
