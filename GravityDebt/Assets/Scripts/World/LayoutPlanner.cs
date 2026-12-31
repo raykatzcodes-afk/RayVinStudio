@@ -147,7 +147,8 @@ namespace GravityDebt.World
             readonly int depth;
             readonly BoardTier tier;
             readonly float t;
-            readonly TierBudget budget;
+            /// <summary>Everyday gaps, and the big hops between islands.</summary>
+            readonly TierBudget budget, islandBudget;
             readonly DistrictPlan plan;
             Vector3 cursor;
             int heading;
@@ -157,7 +158,9 @@ namespace GravityDebt.World
             {
                 this.rng = rng; this.depth = depth; this.tier = tier;
                 t = Hardness(depth);
-                budget = TierBudget.For(tier, depth);
+                islandBudget = TierBudget.For(tier, depth);
+                // Glider drops everywhere would sink the district so far that a fall takes an age to end.
+                budget = tier == BoardTier.Glider ? TierBudget.For(BoardTier.Hoverboard, depth) : islandBudget;
                 plan = new DistrictPlan { Depth = depth, Tier = tier };
             }
 
@@ -348,7 +351,7 @@ namespace GravityDebt.World
                             .Flat(4f).Ease(10f, -Range(0.5f, 1f + t)).Flat(4f).Done();
                         break;
                     case ModuleKind.Rooftops:
-                        g.Flat(12f).Break(NextGap(), NextDrop()).Flat(tier == BoardTier.Glider ? 24f : 16f)
+                        g.Flat(12f).Break(NextGap(), NextDrop()).Flat(16f)
                             .Break(NextGap(), NextDrop()).Flat(12f).Done();
                         break;
                     case ModuleKind.BrokenGround:
@@ -373,8 +376,8 @@ namespace GravityDebt.World
                         break;
                     }
                     case ModuleKind.Islands:
-                        g.Flat(12f).Kick(budget.LipLength, budget.Lip).Break(NextGap(), NextDrop())
-                            .Flat(8f).Ease(12f, -1f).Flat(4f).Kick(budget.LipLength, budget.Lip).Break(NextGap(), NextDrop())
+                        g.Flat(12f).Kick(islandBudget.LipLength, islandBudget.Lip).Break(NextGap(islandBudget), NextDrop(islandBudget))
+                            .Flat(8f).Ease(12f, -1f).Flat(4f).Kick(islandBudget.LipLength, islandBudget.Lip).Break(NextGap(islandBudget), NextDrop(islandBudget))
                             .Flat(10f).Ease(10f, -0.8f).Flat(4f).Done();
                         break;
                     default:
@@ -389,8 +392,10 @@ namespace GravityDebt.World
                     if (gap.Length > 2.5f) AddArcCoins(m, gap);
             }
 
-            float NextGap() => Range(budget.MinGap, budget.MaxGap);
-            float NextDrop() => Range(budget.MinDrop, budget.MaxDrop);
+            float NextGap(TierBudget b) => Range(b.MinGap, b.MaxGap);
+            float NextDrop(TierBudget b) => Range(b.MinDrop, b.MaxDrop);
+            float NextGap() => NextGap(budget);
+            float NextDrop() => NextDrop(budget);
 
             /// <summary>One obstacle at a time, so there is always a clear way round.</summary>
             void AddStreetFeatures(RouteModule m)
